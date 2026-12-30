@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """zero-shot-select r2: fit the band-aware abstention taus for the
-DEDICATED no-match head (zero-shot-select-r2).
+DEDICATED no-match head (docs/specs/zero-shot-select-r2/spec.md).
 
 Writes data/real/zero-shot-select-r2/nomatch-calibration.json (+ sha256
 sidecar): per candidate-count band k a tau on the head's null score
@@ -30,12 +30,14 @@ import json
 import random
 import re
 import sys
-import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))  # scripts/ helpers (_common)
+
+from _common import norm_strong as norm  # noqa: E402
 
 HEAD = ROOT / "models/select-nomatch-zsr2-int8.onnx"
 TOK = ROOT / "models/select-nomatch-zsr2-tokenizer.json"
@@ -51,13 +53,6 @@ BANDS = [4, 8, 16, 32, 77, 151]
 N_PER_BAND = 600
 ID_FIRE_MAX = 0.05
 OOS_FIRE_MIN = 0.30
-
-_PUNCT = re.compile(r"[\W_]+", re.UNICODE)
-
-
-def norm(t: str) -> str:
-    t = unicodedata.normalize("NFKC", t).casefold()
-    return " ".join(_PUNCT.split(t)).strip()
 
 
 def main() -> int:

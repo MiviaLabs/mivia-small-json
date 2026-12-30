@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """zero-shot-select r3: train the select/rank head on the LISTWISE softmax
-objective (zero-shot-select-r3) and export it to int8
+objective (docs/specs/zero-shot-select-r3/spec.md) and export it to int8
 ONNX.
 
 Refuses to start without the arm's fail-closed audit stamp
@@ -33,8 +33,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
-import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
@@ -45,6 +43,8 @@ import sys  # noqa: E402
 if sys_path not in sys.path:
     sys.path.insert(0, sys_path)
 sys.path.insert(0, str(ROOT / "scripts"))
+
+from _common import norm_strong as norm  # noqa: E402
 
 R1 = ROOT / "data/real/zero-shot-select-r1"
 R2 = ROOT / "data/real/zero-shot-select-r2"
@@ -57,13 +57,6 @@ BASE = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 EPOCHS, LR, MAX_LEN, SEED = 3, 3e-5, 256, 42
 UNITS_PER_BATCH = 32
 POINT_ROWS_PER_UNIT_BATCH = 6    # the ~85/15 unit mix inside phase-A batches
-
-_PUNCT = re.compile(r"[\W_]+", re.UNICODE)
-
-
-def norm(t: str) -> str:
-    t = unicodedata.normalize("NFKC", t).casefold()
-    return " ".join(_PUNCT.split(t)).strip()
 
 
 # file tag -> (path, unit weight, drop rule)

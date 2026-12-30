@@ -25,10 +25,12 @@ from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from mivia_small_json import bootstrap  # noqa: E402
-from mivia_small_json.pipeline import classify, load_router  # noqa: E402
+from mivia_small_json.pipeline import classify, load_active_router  # noqa: E402
 from mivia_small_json.schemas import LEVEL_ALIASES  # noqa: E402
+
+from _common import active_router_sha  # noqa: E402
 
 LOGHUB = os.path.join(ROOT, "data", "incoming", "loghub-upstream")
 
@@ -39,8 +41,11 @@ def canon(level: str) -> str:
 
 
 def main() -> None:
-    bootstrap.register_example_schemas()
-    router = load_router(os.path.join(ROOT, "models", "router.skops"))
+    # The active router: the ONNX encoder when present, else the skops
+    # fallback. Quoting this report inside the ONNX router row of
+    # docs/MODEL-STATE.md requires the bytes actually served (audit A1);
+    # the header below names the artifact + sha that were scored.
+    router = load_active_router()
     systems = sorted(
         name
         for name in os.listdir(LOGHUB)
@@ -146,8 +151,8 @@ def main() -> None:
         "- **Explicit Level**: Learned token-level classifier vs explicit `Level` truth.",
         "- **Implicit Severity**: Detected by learned message classifier on syslog/kernel logs.",
         "",
-        "Run: %s · script: `scripts/bench_loghub.py` · pipeline sha: see `models/router.sha256`"
-        % datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "Run: %s · script: `scripts/bench_loghub.py` · router: %s"
+        % (datetime.now(timezone.utc).strftime("%Y-%m-%d"), active_router_sha(router)),
         "",
         "| System | Lines | Routed | Valid JSON | Component Acc. | Explicit Level Acc. |",
         "|---|---|---|---|---|---|",

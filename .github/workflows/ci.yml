@@ -48,7 +48,7 @@ jobs:
         run: python scripts/check_dataset_manifest.py
 
       - name: Run tests
-        run: python -m pytest
+        run: python scripts/run_test_groups.py
 
       - name: Lint (ruff)
         run: python -m ruff check src tests scripts

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the realworld-slices-r1 corpus (realworld-slices-r1).
+"""Build the realworld-slices-r1 corpus (docs/specs/realworld-slices-r1/spec.md).
 
 ONE combined data round for the two stuck realworld slices:
   P  post-commit-r1.jsonl     Mastodon dev-announce register      -> text
@@ -28,7 +28,6 @@ D [150,500] C [1200,2000]; dedupe <= 1%; increment text share <= 0.19.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import random
@@ -45,6 +44,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "src"))
+
+from mivia_small_json.integrity import sha256_file as sha256_of  # noqa: E402
 
 from audit_training_mix import (  # noqa: E402
     REALWORLD_R1_AUX,
@@ -148,10 +149,6 @@ def strip_html(html: str) -> str:
 
 def mask_emails(text: str) -> str:
     return EMAIL.sub("<email>", text)
-
-
-def sha256_of(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
 def write_jsonl(path: Path, rows: list[dict]) -> None:
@@ -697,7 +694,7 @@ def write_provenance(by_src: Counter, kappa: float, dropped: list,
     blocks = [
         ("header",
          "# Provenance — realworld-slices-r1 corpus\n\n"
-         "Registered arm: realworld-slices-r1 Built by "
+         "Registered arm: docs/specs/realworld-slices-r1/spec.md. Built by "
          "scripts/build_realworld_r1_corpus.py (fetch/screen/assemble), "
          "audit-gated by scripts/audit_training_mix.py --arm "
          "realworld-slices-r1. All rows are REAL public data; no templates "
@@ -798,10 +795,10 @@ def write_provenance(by_src: Counter, kappa: float, dropped: list,
 def phase_probe() -> int:
     """Weakness probe (protocol 6b): route every admitted row through the
     SHIPPED router; easy-mass vs signal split written up BEFORE the GPU."""
-    from mivia_small_json import bootstrap
     from mivia_small_json.pipeline import classify, load_active_router
 
-    bootstrap.register_all_schemas()
+    # load_active_router boots the full shipped schema world itself; the
+    # explicit register_all_schemas was redundant (audit A16).
     router = load_active_router()
     expect = {"pc": {"text"}, "sl": {"text"}, "wp": {"log_event"},
               "rc": {"review_comment"}}

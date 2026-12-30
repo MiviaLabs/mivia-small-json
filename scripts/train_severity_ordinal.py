@@ -40,6 +40,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from _common import read_jsonl as _rows  # noqa: E402
+
 from mivia_small_json.determinism import seed_everything  # noqa: E402
 
 BASE = "cross-encoder/ms-marco-MiniLM-L-12-v2"
@@ -60,11 +62,6 @@ ANCHOR_TIER = {"info": 0, "warning": 1, "error": 2, "critical": 3}
 # >= +10pp improvement. The stale floors-alone verdict printed false PASSes
 # (found 2026-10-07, tier-balanced distill: 54.8% "PASS" vs shipped 70.0%).
 BAR = {"overall_exact": 50.0, "overall_within_one": 80.0, "delta_points": 10.0, "p": 0.05}
-
-
-def _rows(path: Path) -> list[dict]:
-    return [json.loads(line) for line in
-            path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def _severity(path: Path) -> list[dict]:

@@ -120,6 +120,14 @@ def canonical_enum_value(schema: str, field: str, value):
 #          "defaults", "examples"} in registration order.
 _REGISTERED: dict[str, dict] = {}
 
+# schema -> ((id(entry), id(head) or None), extractor). Per-request cache
+# for extractor_for (audit A4, 2026-12-30): the built extractor depends
+# only on the registered entry object and the currently wired few-shot
+# head, so a hit is a dict lookup. Invalidated in register_schema,
+# unregister and _reset; the head identity in the key keeps a head
+# attached after first use composing (today's always-fresh behaviour).
+_EXTRACTOR_CACHE: dict[str, tuple[tuple[int, int | None], object]] = {}
+
 
 def _fail(what: str, detail: str) -> ValueError:
     return ValueError(f"register_schema: {what}: {detail}")
@@ -299,7 +307,7 @@ def register_schema(name: str, spec: dict, routing: dict, extraction: dict,
     registration: later mutations of the caller's objects never change
     the registered schema (review 2026-10-10, C6).
 
-    Few-shot onboarding (spec ``few-shot-onboarding``):
+    Few-shot onboarding (spec ``docs/specs/few-shot-onboarding/spec.md``):
     ``fewshot=True`` opts a registration into training a per-schema
     learned head from the ``examples`` — an example item may carry a
     reserved ``"_text"`` key (the source text); it is stripped before
@@ -464,6 +472,9 @@ def register_schema(name: str, spec: dict, routing: dict, extraction: dict,
             report = {"schema": name, "trained": False,
                       "reason": f"{type(exc).__name__}: {exc}"}
         entry["fewshot_report"] = report
+    # Fresh registration: drop any cached extractor for this name (audit
+    # A4 — normally absent since re-registration requires unregister).
+    _EXTRACTOR_CACHE.pop(name, None)
     return report
 
 
@@ -477,6 +488,7 @@ def unregister(name: str) -> None:
         raise _fail("unregister", f"{name!r} is built-in and cannot be removed")
     if _REGISTERED.pop(name, None) is None:
         raise _fail("unregister", f"{name!r} is not registered")
+    _EXTRACTOR_CACHE.pop(name, None)
     from . import fewshot as _fewshot  # lazy: fewshot imports this module
 
     _fewshot.forget(name)
@@ -485,6 +497,7 @@ def unregister(name: str) -> None:
 def _reset() -> None:
     """Drop every registration (test isolation only)."""
     _REGISTERED.clear()
+    _EXTRACTOR_CACHE.clear()
 
 
 @contextmanager
@@ -629,6 +642,17 @@ def extractor_for(schema: str):
         raise KeyError(f"no registered extraction for {schema!r}")
     if entry.get("extractor") is not None:
         return entry["extractor"]
+    # Cached per schema (audit A4): the built extractor depends only on
+    # the entry object and the currently wired few-shot head. The head
+    # identity is part of the key so a head attached (or forgotten)
+    # after first use rebuilds instead of serving a stale composition.
+    from . import fewshot as _fewshot  # lazy: fewshot imports this module
+
+    _head = _fewshot.head_for(schema)
+    _key = (id(entry), id(_head) if _head is not None else None)
+    _cached = _EXTRACTOR_CACHE.get(schema)
+    if _cached is not None and _cached[0] == _key:
+        return _cached[1]
     extraction = entry["extraction"]
     # Enum coercion tables, built once per extractor from the frozen
     # spec (the author-declared members + aliases; nothing else).
@@ -660,14 +684,13 @@ def extractor_for(schema: str):
 
     # The few-shot head composes UNDER the pattern engine (in-memory
     # wiring only — a stale disk artifact can never resurrect silently).
-    from . import fewshot as _fewshot
-
-    _head = _fewshot.head_for(schema)
     if _head is not None:
         def _composed(text: str, _extract=_extract, _head=_head) -> dict:
             return _head.fill_missing(text, _extract(text))
 
+        _EXTRACTOR_CACHE[schema] = (_key, _composed)
         return _composed
+    _EXTRACTOR_CACHE[schema] = (_key, _extract)
     return _extract
 
 

@@ -132,7 +132,7 @@ SIGMA = 0.5
 
 # Priority anchor family (issue-register): LOW < MEDIUM < HIGH. Trained on
 # GitHub issues weak-labeled via the Caddy & Treude MSR 2024 prioritised-label
-# mapping (grade-data-expansion).
+# mapping (docs/specs/grade-data-expansion/spec.md).
 PRIORITY_TIERS = ["LOW", "MEDIUM", "HIGH"]
 PRIORITY_ANCHORS = {
     "LOW": [

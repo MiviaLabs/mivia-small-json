@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Report a shipped grade head on the frozen panel, with intervals.
 
-Ticket 04 of result-quality-improvement Prints, per
+Ticket 04 of docs/specs/result-quality-improvement/spec.md. Prints, per
 stratum: the count, the exact accuracy, the within-one-tier accuracy, a 95%
 Wilson interval, and a cluster bootstrap interval that resamples whole
 sources, because rows from one log system are not independent.

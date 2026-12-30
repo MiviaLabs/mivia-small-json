@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Small-sample statistics for honest evaluation.
 
-Ticket 04 of result-quality-improvement At n=40 a bare
+Ticket 04 of docs/specs/result-quality-improvement/spec.md. At n=40 a bare
 percentage hides an ~8-point standard error, and rows that share a template
 are not independent, so row-level intervals are too narrow. These helpers give
 Wilson intervals, cluster-bootstrap intervals, and an exact McNemar test.
@@ -109,10 +109,12 @@ def bca_ci(values: list[float], statistic=sum, n_resamples: int = 4000,
 
 def mde(n: int, baseline: float, alpha: float = 0.05,
         power: float = 0.80) -> float:
-    """Minimum detectable effect (absolute proportion points) for a paired
-    comparison on n items at the given alpha/power — the smallest true
-    difference the test can reliably see. Normal approximation; for
-    discordant-pair designs the effective n is the discordant count.
+    """Minimum detectable effect for a paired comparison on n items at
+    the given alpha/power — the smallest true difference the test can
+    reliably see, returned as a FRACTION of the same 0-1 scale as
+    ``baseline`` (multiply by 100 for proportion points). Normal
+    approximation; for discordant-pair designs the effective n is the
+    discordant count.
     """
     if n <= 1:
         return float("inf")

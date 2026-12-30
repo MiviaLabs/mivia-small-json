@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train the learned prose title extractor (Arm A, prose-extraction).
+"""Train the learned prose title extractor (Arm A, docs/specs/prose-extraction).
 
 Training data: the 20k incident-ticket CSV (subject/body gold, en+de) plus
 data/real/pull_request train rows — all real, all in-repo. The reality-eval

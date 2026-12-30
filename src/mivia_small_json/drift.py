@@ -56,7 +56,11 @@ def psi(observed: dict[str, float], expected: dict[str, float]) -> float:
 
 
 def psi_level(score: float) -> str:
-    """Bucket a PSI score: ``stable`` / ``moderate`` / ``significant``."""
+    """Bucket a PSI score: ``stable`` / ``moderate`` / ``significant``.
+
+    Instrument: used by drift_report and tests/test_drift.py, not on the
+    serving path.
+    """
     if score < STABLE_BELOW:
         return "stable"
     if score < MODERATE_BELOW:
@@ -83,6 +87,9 @@ def feature_occupancy(matrix) -> dict:
     non-zero rate is over every cell (``nnz / rows*cols``); the mean
     norm is the mean of the per-row L2 norms. An empty matrix reads as
     all zeros rather than raising.
+
+    Instrument: used by drift_report and tests/test_drift.py, not on the
+    serving path.
     """
     if hasattr(matrix, "nnz") and hasattr(matrix, "toarray"):
         rows, cols = matrix.shape
@@ -106,6 +113,9 @@ def agreement_rate(votes_a, votes_b) -> float:
 
     The lists must be the same length; a mismatch is a caller bug, not a
     number to average over. Two empty lists agree vacuously (1.0).
+
+    Instrument: used by drift_report and tests/test_drift.py, not on the
+    serving path.
     """
     a, b = list(votes_a), list(votes_b)
     if len(a) != len(b):
@@ -121,6 +131,9 @@ def drift_report(pred_dist, reference_dist, matrix, votes_a, votes_b) -> dict:
     ``level`` is the PSI bucket of the predicted-class distribution
     against the reference. The feature occupancy and the agreement rate
     ride alongside as context. Nothing here retrains or mutates.
+
+    Instrument: used by tests/test_drift.py, not on the serving path
+    (the cycle itself imports ``psi`` alone).
     """
     score = psi(pred_dist, reference_dist)
     return {

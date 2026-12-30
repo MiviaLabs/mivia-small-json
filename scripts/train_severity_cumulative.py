@@ -14,7 +14,7 @@ to the *fixed* severity scale; arbitrary user anchors keep the anchor-alignment
 path.
 
 Candidate artifact only: writes under data/incoming/models/ and never
-promotes. Pre-registered bar (see result-quality-improvement
+promotes. Pre-registered bar (see docs/specs/result-quality-improvement/spec.md
 ticket 12): novel_register exact >= 60% AND boundary >= 50% AND
 template_disjoint >= 95% on the frozen panel.
 
@@ -24,12 +24,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # scripts/ helpers (_common)
+
+from _common import read_jsonl as _rows  # noqa: E402
 
 from mivia_small_json.determinism import seed_everything  # noqa: E402
 
@@ -38,11 +40,6 @@ CORPUS = ROOT / "data" / "real" / "grade"
 DEFAULT_OUT = ROOT / "data" / "incoming" / "models" / "severity-cumulative-int8.onnx"
 PANEL = ROOT / "data" / "heldout" / "grade-register-panel.jsonl"
 K = 4
-
-
-def _rows(path: Path) -> list[dict]:
-    return [json.loads(line) for line in
-            path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def _severity(path: Path) -> list[dict]:

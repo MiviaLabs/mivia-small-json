@@ -336,12 +336,31 @@ def test_classify_dump_keeps_atomic_entity_beside_logs():
     assert types.count("log_event") == 2, types
 
 
+class _IssueRouter:
+    """Duck router: confident in-domain issue on anything (house stub
+    pattern, cf. _CommitRouter in tests/test_logshape_decision_layer.py)."""
+
+    classes = ["issue"]
+    in_domain_energy = 8.4
+
+    def predict_proba(self, texts):
+        import numpy as np
+
+        return np.array([[0.998]] * len(texts))
+
+    def predict_proba_with_energy(self, texts):
+        import numpy as np
+
+        return np.array([[0.998]] * len(texts)), [12.0] * len(texts)
+
+
 def test_classify_dump_preserves_issue_with_traceback():
     """An issue with traceback steps must remain an atomic single entity."""
-    # The shipped router (ONNX, issue @ 0.998 on this chunk). The skops
-    # fallback prefers diagnostic here (0.64); the product path is what
-    # the atomicity contract is pinned against.
-    router = pipeline.load_active_router()
+    # A stub holding the shipped router's measured verdict for this chunk
+    # (ONNX: issue @ 0.998; the skops fallback prefers diagnostic here,
+    # 0.64) pins the ATOMICITY contract without loading the 118 MB
+    # encoder and independent of current weights.
+    router = _IssueRouter()
     dump = (
         "ISS-600: URLField clean fails\n"
         "Description:\n"

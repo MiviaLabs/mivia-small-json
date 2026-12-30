@@ -4,19 +4,15 @@ Deterministic, CPU-only, seconds. Exercises the evaluate seam on tiny
 synthetic data so the real corpora are not required to run the suite.
 """
 
-import importlib.util
 import math
 from pathlib import Path
+from _helpers import load_script
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def _load():
-    spec = importlib.util.spec_from_file_location(
-        "bench_external", ROOT / "scripts" / "bench_external.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return load_script("bench_external")
 
 
 def test_evaluate_separates_easy_classes():

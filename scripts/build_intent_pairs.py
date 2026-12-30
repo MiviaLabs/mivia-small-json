@@ -29,13 +29,13 @@ import csv
 import hashlib
 import json
 import random
-import re
 import sys
-import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+
+from _common import norm_strong as _strong_norm  # noqa: E402
 
 B77 = ROOT / "data/incoming/external/banking77"
 CLINC = ROOT / "data/incoming/external/clinc150"
@@ -59,17 +59,6 @@ def split_of(i: int, rng: random.Random) -> str:
 
 def _norm(text: str) -> str:
     return " ".join((text or "").lower().split())
-
-
-_PUNCT = re.compile(r"[\W_]+", re.UNICODE)
-
-
-def _strong_norm(text: str) -> str:
-    """NFKC + casefold + punctuation-strip (the test_bfcl_pairs standard):
-    catches punctuation-variant duplicates ("I lost my phone!" vs
-    "i lost my phone")."""
-    t = unicodedata.normalize("NFKC", text or "").casefold()
-    return " ".join(_PUNCT.sub(" ", t).split())
 
 
 def _guard_eval_norms() -> set[str]:

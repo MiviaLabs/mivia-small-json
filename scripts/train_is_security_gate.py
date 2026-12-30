@@ -23,7 +23,7 @@ GATE_SHA = ROOT / "models" / "is-security-gate.sha256"
 META = ROOT / "models" / "is-security-gate-meta.json"
 SEED = 42
 
-BAR_F1 = 0.90  # pre-registered (security-severity)
+BAR_F1 = 0.90  # pre-registered (docs/specs/security-severity/spec.md)
 
 
 def _rows(path: Path) -> list[dict]:

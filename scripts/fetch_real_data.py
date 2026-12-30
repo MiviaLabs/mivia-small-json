@@ -18,7 +18,6 @@ fields are stored. Email addresses in kept text are replaced with [email].
 The GitHub commits endpoint does not return changed-file counts, so commit
 gold rows carry no files_changed value.
 """
-import hashlib
 import json
 import os
 import random
@@ -30,6 +29,10 @@ import urllib.request
 from datetime import date
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "src"))
+
+from mivia_small_json.integrity import sha256_file as sha256  # noqa: E402
+
 DATA = os.path.join(ROOT, "data")
 SEED = 20261003
 SCAN_ISSUES = 4000
@@ -165,14 +168,6 @@ def build(schema, source, recs):
                                     "gold": recs[i][1]}, ensure_ascii=False) + "\n")
         counts[os.path.relpath(path, ROOT).replace(os.sep, "/")] = len(rows)
     return counts
-
-
-def sha256(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def write_provenance(counts, lic, today):

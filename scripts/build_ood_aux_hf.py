@@ -2,7 +2,7 @@
 """Build the MISSING registered aux component: fresh HF rows for the
 phase-2 OOD training mix (owner directive 2026-10-10).
 
-The phase-2 spec (ood-routing-band, amendment) registers an aux
+The phase-2 spec (docs/specs/ood-routing-band, amendment) registers an aux
 corpus of "fresh HF rows (agnews/wikitext/emotion/sst2 — different indices
 than the v1 EVAL samples) + a freshly agent-authored free-chat/non-EN/config
 batch". The 2026-10-09 freeze delivered only the agent batch (5,994 rows);

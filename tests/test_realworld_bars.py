@@ -19,15 +19,9 @@ from pathlib import Path
 
 import pytest
 
+from _helpers import shipped_encoder
 from mivia_small_json import bootstrap
-from mivia_small_json.diagnostic import register_diagnostic_schema
-from mivia_small_json.diff_comment import register_diff_and_review_schemas
-from mivia_small_json.encoder import load_encoder
-from mivia_small_json.pipeline import classify, load_active_router
-from mivia_small_json.tool_call import (
-    register_no_tool_call_schema,
-    register_tool_call_schema,
-)
+from mivia_small_json.pipeline import classify
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -65,19 +59,17 @@ ACCEPT = {
 }
 
 pytestmark = pytest.mark.skipif(
-    load_encoder() is None,
+    shipped_encoder() is None,
     reason="shipped ONNX encoder absent: the floors pin the encoder chain "
            "(a skops fallback would fail them spuriously)"
 )
 
 
-def _strict_rate(name: str) -> float:
-    bootstrap.register_example_schemas()
-    register_tool_call_schema()
-    register_no_tool_call_schema()
-    register_diagnostic_schema()
-    register_diff_and_review_schemas()
-    router = load_active_router()
+def _strict_rate(name: str, router) -> float:
+    # The schema boot load_active_router performed on every call, run
+    # inside this test so the autouse hermetic registry still rolls it
+    # back (the session-scoped router carries no registrations itself).
+    bootstrap.register_all_schemas()
     rows = [json.loads(line) for line in
             (SLICES / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()
             if line.strip()]
@@ -95,9 +87,9 @@ def _strict_rate(name: str) -> float:
 
 
 @pytest.mark.parametrize("name", sorted(BARS))
-def test_slice_meets_its_pre_registered_floor(name):
+def test_slice_meets_its_pre_registered_floor(name, shipped_router):
     floor, _, _ = BARS[name]
-    rate = _strict_rate(name)
+    rate = _strict_rate(name, shipped_router)
     assert rate >= floor, (
         f"{name}: strict {rate:.1f}% below the pre-registered floor "
         f"{floor}% — a realworld-slices regression must not ship; "

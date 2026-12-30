@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the frozen grade register panel (ticket 03).
 
-Ticket 03 of result-quality-improvement The novel-register
+Ticket 03 of docs/specs/result-quality-improvement/spec.md. The novel-register
 gate was n=40, where p-hat=0.55 has an SE of ~7.9pp and a Wilson CI of
 ~[40%, 69%], so a ship/falsify verdict sits inside the noise. This assembles a
 larger, stratified, immutable panel:

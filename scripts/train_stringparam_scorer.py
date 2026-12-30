@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fine-tune the string-param span scorer (registered arm
-``string-param-span-fill``, string-param-span-fill).
+``string-param-span-fill``, docs/specs/string-param-span-fill/spec.md).
 
 A pair-scoring fine-tune of the ROUTER LINEAGE checkpoint (mMiniLM-L12,
 data/incoming/models/mm12-text-s42/model) into a span scorer: the pair
@@ -45,7 +45,6 @@ extended per the builder's report):
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import re
@@ -58,10 +57,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))  # noqa: E402
 sys.path.insert(0, str(ROOT / "scripts"))  # noqa: E402
 
+from mivia_small_json.integrity import sha256_file as sha256_of  # noqa: E402
+
 from mivia_small_json import span_fill as sf  # noqa: E402
 from mivia_small_json.determinism import seed_everything  # noqa: E402
 
-# Router lineage (string-param-span-fill: same base
+# Router lineage (docs/specs/string-param-span-fill/spec.md: same base
 # checkpoint, recipe, and seed; the head is the registered deviation).
 BASE_CKPT = ROOT / "data/incoming/models/mm12-text-s42/model"
 CANDIDATES = ROOT / "data/incoming/models/stringparam-s42"
@@ -82,10 +83,6 @@ EXTEND_GRID = (0.15, 0.25, 0.35)
 DEV_INVENTED_MAX = 0.10  # the round-1 dev budget (pre-registered)
 
 _TOKEN_RE = re.compile(r"\w+")
-
-
-def sha256_of(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
 def _rows(path: Path) -> list[dict]:
@@ -514,7 +511,7 @@ def write_candidate(int8: Path, tokj: Path, emit: float, extend: float,
         sha256_of(tokj) + "\n")
     meta = {
         "arm": "string-param-span-fill",
-        "spec": "string-param-span-fill",
+        "spec": "docs/specs/string-param-span-fill/spec.md",
         "base_checkpoint": str(BASE_CKPT),
         "recipe": RECIPE,
         "head": "per-token linear span head over the router-lineage "
@@ -585,8 +582,8 @@ SELFCHECK_FIXTURES = [
                   "environment": {"type": "string",
                                   "enum": ["staging", "production"]}},
                   "required": ["account", "environment"]}},
-     "request": "rotate the api key for ci-runner@svc.mivia.example.com in staging",
-     "expect_gold": {"account": "ci-runner@svc.mivia.example.com",
+     "request": "rotate the api key for ci-runner@svc.mivia.ai in staging",
+     "expect_gold": {"account": "ci-runner@svc.mivia.ai",
                      "environment": "staging"}},
 ]
 

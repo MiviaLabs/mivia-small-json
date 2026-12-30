@@ -31,6 +31,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # scripts/ helpers (_common)
+
+from _common import read_jsonl as _rows  # noqa: E402
 
 REPORT = ROOT / "reports" / "benchmark-agent-step.md"
 DEV = ROOT / "data" / "real" / "agent_step" / "dev.jsonl"
@@ -46,29 +49,6 @@ INT_FIELDS = frozenset({"step_index", "return_code", "duration_ms"})
 IN_RAW = frozenset({"step_index", "agent_role", "tool", "arguments", "stdout",
                     "stderr", "return_code", "status"})
 FP_SLICE = 100  # tool_call dev rows sampled for the false-positive check
-
-
-def _register_schemas() -> None:
-    from mivia_small_json import bootstrap
-    from mivia_small_json.diagnostic import register_diagnostic_schema
-    from mivia_small_json.diff_comment import register_diff_and_review_schemas
-    from mivia_small_json.tool_call import (
-        register_no_tool_call_schema,
-        register_tool_call_schema,
-        register_tool_clarification_schema,
-    )
-
-    bootstrap.register_example_schemas()
-    register_tool_call_schema()
-    register_no_tool_call_schema()
-    register_tool_clarification_schema()
-    register_diagnostic_schema()
-    register_diff_and_review_schemas()
-
-
-def _rows(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8")
-            .splitlines() if line.strip()]
 
 
 def _eq(field: str, got, gold) -> bool:
@@ -237,7 +217,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, default=REPORT)
     args = parser.parse_args()
-    _register_schemas()
+    # evaluate() -> load_active_router() boots the full shipped schema
+    # world itself; a register block here was redundant (audit A16).
     result = evaluate()
     write_report(result)
     print(json.dumps(result, indent=2))

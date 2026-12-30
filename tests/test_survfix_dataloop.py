@@ -281,13 +281,14 @@ def test_bench_rules_backend_is_named_honestly():
 
 
 def test_bench_helpers_keep_the_historical_bool_flags():
-    """Compat: the existing helper callers pass True/False bools."""
-    enc = bench._artifact_attribution(True, 135_000_000)
-    skops = bench._artifact_attribution(False, 900_000)
+    """The helpers take the backend NAME from ``_backend_of`` (the
+    historical True/False compat shim is gone — callers pass strings)."""
+    enc = bench._artifact_attribution("encoder", 135_000_000)
+    skops = bench._artifact_attribution("skops", 900_000)
     assert "router-encoder-int8.onnx" in enc and "tokenizer" in enc
     assert "router.skops" in skops
-    assert "ONNX" in bench._method_note(True)
-    assert "LogisticRegression" in bench._method_note(False)
+    assert "ONNX" in bench._method_note("encoder")
+    assert "LogisticRegression" in bench._method_note("skops")
 
 
 # --- Survivors 6-8: scripts/promote_hard.py ----------------------------------

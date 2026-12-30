@@ -11,7 +11,8 @@ Two validity readings, reported side by side (never conflated):
   not count — that object is valid by construction, not earned.
 - ``routed-and-valid %`` (strict): that AND the pipeline routed to the
   record's true schema. Routing quality is separately reported as F1
-  macro/per class. The >= 99% stop-rule verdict uses the STRICT one.
+  macro/per class. The >= 99% report line reads the STRICT one
+  (Governing rule 3: a report line, not a stop sign).
 
 The report is dated and written under ``reports/bench/``; the frozen
 ``reports/phase1.md`` shipped with v0 is never overwritten.
@@ -35,7 +36,6 @@ from mivia_small_json.pipeline import load_active_router
 from mivia_small_json.validate import SCHEMAS, validate
 
 ROOT = Path(__file__).resolve().parents[2]
-CYCLES_USED = 1  # iteration cycles spent before this report (max 2, kill rule)
 
 
 def _git_sha() -> str:
@@ -121,23 +121,12 @@ def _backend_of(router) -> str:
     return "encoder" if isinstance(router, EncoderRouter) else "skops"
 
 
-def _as_backend(value) -> str:
-    """Accept the historical True/False flags as backend names."""
-    if value is True:
-        return "encoder"
-    if value is False:
-        return "skops"
-    return str(value)
-
-
-def _artifact_attribution(encoder_active, size: int) -> str:
+def _artifact_attribution(backend: str, size: int) -> str:
     """The report's model-artifact line, naming what was measured.
 
-    ``encoder_active`` takes a backend name from :func:`_backend_of`
-    (``"encoder"`` / ``"skops"`` / ``"rules"``); the historical booleans
-    are still accepted.
+    ``backend`` is a backend name from :func:`_backend_of`
+    (``"encoder"`` / ``"skops"`` / ``"rules"``).
     """
-    backend = _as_backend(encoder_active)
     if backend == "encoder":
         return (f"- model artifact: models/router-encoder-int8.onnx + "
                 f"models/router-tokenizer.json ({size} bytes total, "
@@ -148,13 +137,12 @@ def _artifact_attribution(encoder_active, size: int) -> str:
             "loaded, so the full-pipeline column measured the rules layer)")
 
 
-def _method_note(encoder_active) -> str:
+def _method_note(backend: str) -> str:
     """The report's full-pipeline method note, matching the router used.
 
-    ``encoder_active`` takes a backend name from :func:`_backend_of`; the
-    historical booleans are still accepted.
+    ``backend`` is a backend name from :func:`_backend_of`
+    (``"encoder"`` / ``"skops"`` / ``"rules"``).
     """
-    backend = _as_backend(encoder_active)
     if backend == "encoder":
         return ("- Full pipeline: same extraction/repair; routing by the "
                 "fine-tuned int8 ONNX mMiniLM-L12 encoder router "
@@ -191,14 +179,15 @@ def main() -> dict:
     else:
         size = 0
     r, f = results["rules"], results["full"]
+    # Governing rule 3: the >= 99% held-out line is a report line, not a
+    # stop sign — the verdict reports the number, it does not gate shipping.
     verdict = (
-        f"STOP RULE MET — full pipeline reached {f['routed_and_valid_pct']:.2f}% "
-        f"routed-and-valid JSON on the frozen held-out set (>= 99%). Ship v0: "
-        f"no further iteration, no fine-tuning (stop rule)."
+        f"Report line: full pipeline reached {f['routed_and_valid_pct']:.2f}% "
+        f"routed-and-valid JSON on the frozen held-out set (>= 99% report "
+        f"line met)."
         if f["routed_and_valid_pct"] >= 99.0 else
-        f"STOP RULE NOT MET — {f['routed_and_valid_pct']:.2f}% routed-and-valid "
-        f"< 99% after {CYCLES_USED} of max 2 iteration cycles. Kill-rule "
-        f"bookkeeping applies; no metric hacking."
+        f"Report line not met — {f['routed_and_valid_pct']:.2f}% "
+        f"routed-and-valid < 99% on the frozen held-out set."
     )
     manifest = json.loads((ROOT / "data" / "heldout" / "manifest.json").read_text())
     sha = _git_sha()
@@ -208,7 +197,7 @@ def main() -> dict:
         f"Date: {dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} "
         f"· Seed: 42 · Held-out n: {r['n']} (frozen at generation, never trained on)",
         "",
-        "## Stop-rule verdict (strict: routed-and-valid)",
+        "## Report line (strict: routed-and-valid)",
         "",
         verdict,
         "",
@@ -248,7 +237,7 @@ def main() -> dict:
         "the routed schema, without the template escape (repair allowed, "
         "<= 2 attempts).",
         "- routed-and-valid % (strict) = that AND routed to the record's true "
-        "schema; this is the stop-rule gate metric.",
+        "schema; this is the metric the >= 99% report line reads.",
         "- Template-fallback emissions = rows emitted from the minimal valid "
         "template (routed_by == \"template\" on the classify path).",
         "- Latency: time.perf_counter per example, CPU-only, includes routing + "

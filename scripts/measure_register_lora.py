@@ -32,6 +32,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from _common import read_jsonl as _rows  # noqa: E402
+
 from mivia_small_json.stats import mcnemar_exact  # noqa: E402
 from mivia_small_json.tool_match import (  # noqa: E402
     load_register_gate,
@@ -59,11 +61,6 @@ BAR = {
     "panel_exact_significance_free": 70.0,
     "panel_mcnemar_p_min_when_below_70": 0.05,
 }
-
-
-def _rows(path: Path) -> list[dict]:
-    return [json.loads(line) for line in
-            path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def _tier(head, text: str) -> int:

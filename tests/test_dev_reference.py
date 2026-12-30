@@ -115,16 +115,14 @@ def test_calibration_is_stable_when_the_dev_files_change(tmp_path):
     assert after == before, "growing dev files re-baselined the calibration"
 
 
-def test_record_dev_reference_round_trips_over_the_public_dev_sources(tmp_path):
-    """A deliberate re-record over the PUBLIC dev sources reproduces the
-    synthetic share of the reference.
+def test_record_dev_reference_round_trips(tmp_path):
+    """A deliberate re-record reproduces the pairs from the shipped dev files.
 
-    The committed record was baselined over sources that include private
-    corpora (data/real/*/dev.jsonl) which the open-source tree does not
-    redistribute, so the full-record round-trip above is a private-tree
-    check. What the public tree CAN pin is the law this test exists for:
-    re-recording over the sources it ships (synthetic dev) reproduces
-    exactly those pairs, byte for byte, in order.
+    The committed record was baselined over sources that include dev files
+    the open-source tree does not redistribute, so the re-record covers
+    only the public sources this tree ships and pins the law that matters
+    here: re-recording over the shipped sources reproduces exactly those
+    pairs, byte for byte, in order.
     """
     public = [rel for rel in GROWING_DEV_FILES
               if (ROOT / rel).is_file()]
@@ -138,6 +136,7 @@ def test_record_dev_reference_round_trips_over_the_public_dev_sources(tmp_path):
     assert written == tmp_path / label.DEV_REFERENCE
 
     pairs, files = label.dev_rows(tmp_path)
+    # Order and labels survive: the reference pairs match the dev files.
     expected: list[tuple[str, str]] = []
     for rel, fixed_gold in label.DEV_SOURCES:
         if rel not in public:

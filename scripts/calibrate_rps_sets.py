@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Calibrate the RPS ordinal conformal decode for the grade primitive.
 
-Ticket 13 of result-quality-improvement ``rps_tier_set``
+Ticket 13 of docs/specs/result-quality-improvement/spec.md. ``rps_tier_set``
 uses the ranked probability score as the conformal nonconformity function
 (Haas et al., UAI 2026, PMLR v337:1882-1912, arXiv:2606.24959), which yields
 contiguous median-centred sets by construction. This script sweeps the RPS

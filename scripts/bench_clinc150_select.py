@@ -8,7 +8,7 @@ training) scored through the shipped zero-shot ``SplitToolMatcher.select``
 — the same primitive the /v1/select API and the routing ladder expose —
 with each of the 150 intents described by its name and a short natural
 phrasing. No per-intent calibration. This number is the PRE-REGISTERED
-baseline for universal-structuring phase 1c: the
+baseline for docs/specs/universal-structuring/spec.md phase 1c: the
 trained rank primitive must clear baseline +15pp here AND baseline +15pp
 on Banking77, with no regression on the routing bars.
 

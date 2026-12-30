@@ -42,12 +42,21 @@ def route_scores(text: str) -> dict:
     return out
 
 
+def _route_from_scores(scores: dict) -> str:
+    """Winner from precomputed ``route_scores`` with ``route``'s tie-break.
+
+    Highest score wins; ties resolve to the earliest schema in
+    ``registry.active()`` order (built-ins first). ``route()`` delegates
+    here so callers that already hold the scores skip the second scan.
+    """
+    schemas = registry.active()
+    return max(schemas, key=lambda s: (scores[s], -schemas.index(s)))
+
+
 def route(text: str) -> str:
     """Keyword router: highest score wins, built-ins break ties first,
     then earlier registration order."""
-    scores = route_scores(text)
-    schemas = registry.active()
-    return max(schemas, key=lambda s: (scores[s], -schemas.index(s)))
+    return _route_from_scores(route_scores(text))
 
 
 # --- extraction ------------------------------------------------------------

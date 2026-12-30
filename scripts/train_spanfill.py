@@ -10,7 +10,7 @@ Phases:
 
 Deterministic single train (seed 42): the both-seed rule targets GPU
 fine-tuning variance; a hashed-feature LR has none (recorded deviation,
-spanfill-value).
+docs/specs/spanfill-value/spec.md).
 """
 
 from __future__ import annotations

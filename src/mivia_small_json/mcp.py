@@ -27,11 +27,12 @@ import os
 import sys
 from typing import Any
 
+from . import __version__ as _PACKAGE_VERSION
 from . import pipeline
-from .tool_call import _strip_fences, repair_arguments
+from .tool_call import repair_with_lossy
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "mivia-small-json", "version": "0.1.0"}
+SERVER_INFO = {"name": "mivia-small-json", "version": _PACKAGE_VERSION}
 MAX_TEXT_CHARS = 262_144   # per-string cap (api.MAX_TEXT_CHARS); api.py is
 # fastapi-only and this stdio path is stdlib — mirrored here on purpose.
 
@@ -107,9 +108,8 @@ def call_tool(name: str, arguments: dict, router) -> dict:
         # C2 (review 2026-10-10): parity with REST api.do_repair — the
         # argument is required-and-string (no silent repair of a missing
         # value into "{}"), carries the 262,144-char cap, and the result
-        # includes the lossy flag. api.py is fastapi-only, so the lossy
-        # computation below is mirrored locally on purpose (reference:
-        # api.do_repair) — keep the two in sync.
+        # includes the lossy flag (computed by the shared
+        # tool_call.repair_with_lossy, same bytes on all three surfaces).
         if "raw_arguments" not in arguments:
             raise ValueError("field 'raw_arguments' is required")
         raw = arguments["raw_arguments"]
@@ -118,17 +118,7 @@ def call_tool(name: str, arguments: dict, router) -> dict:
         if len(raw) > MAX_TEXT_CHARS:
             raise ValueError(
                 f"raw_arguments exceeds {MAX_TEXT_CHARS} chars")
-        repaired = repair_arguments(raw)
-        lossy = False
-        stripped = raw.strip()
-        unfenced = _strip_fences(stripped).strip()
-        is_empty_object = (
-            unfenced.startswith("{")
-            and unfenced.endswith("}")
-            and not unfenced[1:-1].strip()
-        )
-        if repaired == "{}" and bool(stripped) and not is_empty_object:
-            lossy = True
+        repaired, lossy = repair_with_lossy(raw)
         return {"content": [_text_block(
             {"repaired": repaired, "lossy": lossy})]}
     raise KeyError(f"unknown tool {name!r}")
@@ -165,8 +155,8 @@ def dispatch(request: Any, router) -> dict | None:
     elif method.startswith("notifications/") or req_id is None:
         # A notification (no id) gets no response — an unknown notification
         # is dropped silently, not answered with a malformed id:null error.
-        return None
-    elif method in ("notifications/initialized", "notifications/cancelled"):
+        # (Covers notifications/initialized and notifications/cancelled too,
+        # so no separate branch for them.)
         return None
     elif method == "tools/list":
         result = {"tools": list(_TOOLS)}
@@ -184,8 +174,6 @@ def dispatch(request: Any, router) -> dict | None:
         return {"jsonrpc": "2.0", "id": req_id,
                 "error": {"code": -32601,
                           "message": f"Method not found: {method}"}}
-    if req_id is None:  # a notification that reached a result branch
-        return None
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 

@@ -6,6 +6,5 @@
   [SECURITY.md](SECURITY.md) for private reporting.
 - **Questions and usage help**: open a GitHub Discussion or a issue tagged
   `question`.
-- **Commercial hosting**: MiviaLabs runs a hosted API of this model at
-  https://api.mivia.app/v1/models/mivia-small-json — see
-  https://mivia.app.
+- **Self-hosting**: run the model in your own infrastructure with the
+  Docker image or the Python package — see [README.md](README.md).

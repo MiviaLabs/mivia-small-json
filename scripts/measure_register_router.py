@@ -4,7 +4,7 @@
 Decision rule: register-gate p(business) >= tau -> specialist head,
 else shipped CORAL head. Exactly one head serves each input.
 
-Judges the pre-registered bar from grade-register-router:
+Judges the pre-registered bar from docs/specs/grade-register-router/spec.md:
 1. frozen business slice (n=60): exact >= 50% AND within-one >= 80%;
 2. frozen register panel (n=217): exact >= 69.0% AND, if exact < 70.0%,
    McNemar exact p vs shipped > 0.05.

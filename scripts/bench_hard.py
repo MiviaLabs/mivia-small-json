@@ -27,11 +27,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from mivia_small_json import bootstrap  # noqa: E402
-from mivia_small_json.model import MODEL_PATH  # noqa: E402
-from mivia_small_json.pipeline import classify, load_router  # noqa: E402
+from mivia_small_json.pipeline import classify, load_active_router  # noqa: E402
 from mivia_small_json.validate import SCHEMAS  # noqa: E402
+
+from _common import active_router_sha  # noqa: E402
 
 REPORT = ROOT / "reports" / "benchmark-hard.md"
 SEED = 42
@@ -111,8 +112,9 @@ def _confusion_block(title: str, conf: Counter) -> list[str]:
 
 
 def main() -> int:
-    bootstrap.register_example_schemas()
-    router = load_router(MODEL_PATH)
+    # The active router (ONNX encoder when present, skops fallback); the
+    # report names the bytes scored (audit A1 / governing rule 10).
+    router = load_active_router()
     rows = [json.loads(line) for line in
             (ROOT / "data" / "heldout" / "test.jsonl").read_text(
                 encoding="utf-8").splitlines() if line.strip()]
@@ -141,7 +143,8 @@ def main() -> int:
         "distribution and schema-boundary failures the clean set cannot.",
         "",
         f"Run: {datetime.now(timezone.utc).strftime('%Y-%m-%d')} · "
-        "script: `scripts/bench_hard.py` · seed 42",
+        "script: `scripts/bench_hard.py` · seed 42 · "
+        f"router: {active_router_sha(router)}",
         "",
         f"- env: {_fingerprint()}",
         "",

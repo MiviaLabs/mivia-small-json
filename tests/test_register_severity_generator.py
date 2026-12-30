@@ -1,7 +1,7 @@
 """Tests for the register severity generator and grade corpus builder.
 
 The generator and builder are the register-expansion machinery
-(grade-data-expansion). The properties that matter:
+(docs/specs/grade-data-expansion/spec.md). The properties that matter:
 deterministic output under the seed, template-level splits that never
 split a family across train/dev, and the builder's eval-collision check.
 """

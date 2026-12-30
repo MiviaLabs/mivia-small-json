@@ -182,10 +182,9 @@ def register_all_schemas() -> None:
 def register_shipped_schema(name: str) -> bool:
     """Register one shipped schema by name (idempotent).
 
-    The routing path calls this on demand when the router predicts a
-    class that is not active yet: a shipped schema is always preferable
-    to a silent rules fallback that would emit a wrong builtin. Unknown
-    names register nothing and return False.
+    Public API; the routing path does not call this (callers register
+    the schemas they need up front — e.g. ``register_all_schemas``).
+    Unknown names register nothing and return False.
     """
     if name in registry.active():
         return True

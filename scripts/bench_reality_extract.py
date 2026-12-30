@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reality evals: extraction + routing on real data with real gold.
 
-Spec: reality-evals Baselines, not bars — no training,
+Spec: docs/specs/reality-evals/spec.md. Baselines, not bars — no training,
 no artifact changes. Deterministic (seed 42 sampling). Every metric is
 defined here once and printed with its n.
 
@@ -31,7 +31,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from mivia_small_json import bootstrap  # noqa: E402
 from mivia_small_json.pipeline import classify, load_active_router  # noqa: E402
 
 OUT_JSON = ROOT / "reports" / "reality-evals.json"
@@ -166,12 +165,13 @@ def main() -> int:
     # classify(router=None) is the RULES-ONLY fallback — the first version
     # of this script omitted the router and measured the wrong system
     # (SWE-bench "54%" was rules; the true chain number is ~98%).
-    bootstrap.register_all_schemas()
+    # load_active_router boots the full shipped schema world itself; the
+    # explicit register_all_schemas was redundant (audit A16).
     router = load_active_router()
     if router is None:
         raise SystemExit("active ONNX router not loadable")
     result = {
-        "spec": "reality-evals",
+        "spec": "docs/specs/reality-evals/spec.md",
         "seed": SEED,
         "router": "models/router-encoder-int8.onnx via classify(router=...)",
         "gh_prs": gh_prs(router=router),

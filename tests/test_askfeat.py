@@ -14,27 +14,17 @@ Metrics come from gitignored data/incoming/models/askfeat-metrics.json
 (regenerate with scripts/askfeat_research.py). No schema registration here.
 """
 
-import importlib.util
 import json
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+from _helpers import ROOT, load_script
+
 METRICS = ROOT / "data" / "incoming" / "models" / "askfeat-metrics.json"
 
 
-def _load_script():
-    spec = importlib.util.spec_from_file_location(
-        "askfeat_research", ROOT / "scripts" / "askfeat_research.py"
-    )
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 def test_feature_helpers():
-    mod = _load_script()
+    mod = load_script("askfeat_research")
     tool = {
         "name": "Weather_1_GetWeather",
         "description": "Retrieves the weather forecast for a specified city.",
@@ -64,7 +54,7 @@ def test_feature_helpers():
 
 
 def test_auc_helper_direction():
-    mod = _load_script()
+    mod = load_script("askfeat_research")
     assert mod.auc_for([3.0, 2.0, 1.0], [1, 1, 0]) > 0.5
     assert mod.auc_for([1.0, 2.0, 3.0], [1, 1, 0]) < 0.5
 

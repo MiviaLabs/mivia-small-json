@@ -25,14 +25,18 @@ windows and dedupe. Frozen wild slices are untouched era snapshots.
 Deterministic: seeded sampling, stable order, idempotent (re-runs only
 add rows not already present; frozen-set collisions are never admitted).
 """
-import hashlib
 import json
 import os
 import random
 import re
+import sys
 from datetime import date
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "src"))
+
+from mivia_small_json.integrity import sha256_file as sha256  # noqa: E402
+
 DATA = os.path.join(ROOT, "data")
 INCOMING = os.path.join(DATA, "incoming")
 SEED = 20261005
@@ -72,14 +76,6 @@ def keep(text: str) -> bool:
 
 def norm(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
-
-
-def sha256(path: str) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def frozen_keys() -> tuple[set, set]:

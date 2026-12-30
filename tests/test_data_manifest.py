@@ -5,19 +5,9 @@ over a scratch tree under ``tmp_path`` so the real corpora are not
 required to run the suite.
 """
 
-import importlib.util
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-
-
-def _load():
-    spec = importlib.util.spec_from_file_location(
-        "check_dataset_manifest", ROOT / "scripts" / "check_dataset_manifest.py"
-    )
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+from _helpers import load_script
 
 
 def _make_tree(root: Path) -> None:
@@ -38,7 +28,7 @@ def _make_tree(root: Path) -> None:
 
 
 def test_manifest_records_hash_and_rows_for_committed_corpora(tmp_path):
-    mod = _load()
+    mod = load_script("check_dataset_manifest")
     _make_tree(tmp_path)
 
     manifest = mod.build_manifest(tmp_path)
@@ -56,7 +46,7 @@ def test_manifest_records_hash_and_rows_for_committed_corpora(tmp_path):
 
 
 def test_verify_passes_then_names_the_mutated_file(tmp_path):
-    mod = _load()
+    mod = load_script("check_dataset_manifest")
     _make_tree(tmp_path)
     mod.write_manifest(tmp_path)
 
@@ -71,7 +61,7 @@ def test_verify_passes_then_names_the_mutated_file(tmp_path):
 
 
 def test_verify_flags_added_and_missing_files(tmp_path):
-    mod = _load()
+    mod = load_script("check_dataset_manifest")
     _make_tree(tmp_path)
     mod.write_manifest(tmp_path)
 
@@ -84,7 +74,7 @@ def test_verify_flags_added_and_missing_files(tmp_path):
 
 
 def test_cli_write_then_verify_exit_codes(tmp_path):
-    mod = _load()
+    mod = load_script("check_dataset_manifest")
     _make_tree(tmp_path)
 
     assert mod.main(["--write", "--root", str(tmp_path)]) == 0

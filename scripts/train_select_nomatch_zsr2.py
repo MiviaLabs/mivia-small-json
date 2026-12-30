@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """zero-shot-select r2: train the DEDICATED binary no-match head
-(zero-shot-select-r2) and export it to int8 ONNX.
+(docs/specs/zero-shot-select-r2/spec.md) and export it to int8 ONNX.
 
 The abstention defect fix: a head trained ONLY on the no-match decision,
 scored alongside the rank head at serve time (registered decision path in

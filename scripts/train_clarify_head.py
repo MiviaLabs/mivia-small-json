@@ -34,13 +34,15 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # scripts/ helpers (_common)
+
+from _common import read_jsonl as _rows  # noqa: E402
 
 from mivia_small_json.determinism import seed_everything  # noqa: E402
 
@@ -75,11 +77,6 @@ def _underspecify(request: str) -> str:
     for pattern in _VALUE_PATTERNS:
         text = pattern.sub("", text)
     return " ".join(text.split())
-
-
-def _rows(path: Path) -> list[dict]:
-    return [json.loads(line) for line in
-            path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def build_corpus(include_hard: bool = True) -> tuple[list[dict], dict[str, int]]:

@@ -111,31 +111,35 @@ def load_router(path: Path | str):
     """
     path = Path(path)
     sidecar = path.parent / (path.stem + ".sha256")
-    try:
-        if not path.is_file():
-            _warn(f"model artifact missing: {path}; using rules-only routing")
-            return None
-        expected, problem = integrity.expected_digest(sidecar)
-        if problem == "missing":
-            _warn(f"sha256 sidecar missing: {sidecar}; refusing unverified load")
-            return None
-        if problem == "malformed":
-            _warn(f"malformed sha256 sidecar: {sidecar}; refusing unverified load")
-            return None
-        digest = integrity.sha256_file(path)
-        if not integrity.digests_match(digest, expected):
+
+    def _warn_verified(kind, *info):
+        if kind == "missing":
+            _warn(f"model artifact missing: {info[0]}; using rules-only routing")
+        elif kind == "sidecar_missing":
+            _warn(f"sha256 sidecar missing: {info[0]}; refusing unverified load")
+        elif kind == "sidecar_problem":
+            _sidecar, problem = info
+            if problem == "missing":
+                _warn(f"sha256 sidecar missing: {_sidecar}; refusing unverified load")
+            else:
+                _warn(f"malformed sha256 sidecar: {_sidecar}; refusing unverified load")
+        elif kind == "mismatch":
+            _path, _sidecar, expected, digest = info
             _warn(
-                f"sha256 mismatch for {path.name} "
+                f"sha256 mismatch for {_path.name} "
                 f"(sidecar {expected[:12]}..., actual {digest[:12]}...); "
                 "using rules-only routing"
             )
-            return None
-        import skops.io as sio
+        elif kind == "load_failed":
+            exc = info[0]
+            _warn(
+                f"router load failed ({type(exc).__name__}: {exc}); "
+                "using rules-only routing"
+            )
 
-        return sio.load(path, trusted=sio.get_untrusted_types(file=path))
-    except Exception as exc:  # corrupt artifact, unreadable file, skops error
-        _warn(f"router load failed ({type(exc).__name__}: {exc}); using rules-only routing")
-        return None
+    return integrity.load_skops_verified(
+        path, sidecar=sidecar, name="router", warn=_warn_verified
+    )
 
 
 def load_active_router():
@@ -228,11 +232,6 @@ def _looks_like_git_log_dump(text: str) -> bool:
         return False
     hits = sum(1 for ln in lines if _GIT_LOG_LINE.match(ln))
     return hits / len(lines) >= 0.9
-
-
-def _route(router, text: str) -> tuple[str, str]:
-    schema, routed_by, _ = _route_with_confidence(router, text)
-    return schema, routed_by
 
 
 def _router_classes(router):
@@ -424,7 +423,7 @@ def _route_full(router, text: str) -> tuple[str, str, float, bool]:
             if best >= _STRONG_RULE_SCORE:
                 return max(scores, key=lambda s: scores[s]), "rules", 1.0, in_domain
             if best > 0:
-                rule_pred = rules.route(text)
+                rule_pred = rules._route_from_scores(scores)
                 if rule_pred in registry.active():
                     return rule_pred, "rules", 1.0, in_domain
         return pred, "model", conf, in_domain
@@ -596,6 +595,15 @@ def _classify_known_schema(
     hit); only the validation, repair, and template-fallback ladder runs.
     Never raises for any str input. Returns (obj, meta) with the same
     honest ``valid`` contract as ``classify``.
+
+    ``log_pool``: active-learning pool hook — when a record is worth
+    review (uncertain route, or any repair/fallback), append it to the
+    pool inbox (``pool_inbox``, default
+    ``$MIVIA_ROOT/data/pool/inbox/live_stream.jsonl``).
+    ``None`` (default) defers to the ``MIVIA_POOL_LOG`` env flag — set
+    ``MIVIA_POOL_LOG=1`` to pool from a server started with no code
+    change; any other value keeps pooling off. ``True``/``False`` force
+    it on/off per call.
     """
     t0 = time.perf_counter()
     retries = 0
@@ -611,9 +619,21 @@ def _classify_known_schema(
 
             guard = tool_match._get_guard()
             if guard is not None:
-                best_tool, score = guard.best_match(text)
+                # Parse the catalogue ONCE (audit B4): best_match, the
+                # abstain branch and the matched branch all consume the same
+                # (tools, req) pair, so the catalogue JSON is regex-scanned
+                # and json.loads-ed one time per request instead of two or
+                # three. BaseToolMatcher matchers take the pre-parsed pair;
+                # duck-typed guards (test stubs, instrument overrides with a
+                # one-arg best_match) keep the one-arg call and parse
+                # internally — identical decisions either way.
+                parsed = tool_match.parse_catalogue_raw(text)
+                if isinstance(guard, tool_match.BaseToolMatcher):
+                    best_tool, score = guard.best_match(text, parsed)
+                else:
+                    best_tool, score = guard.best_match(text)
                 if score < tool_match.THRESHOLD:
-                    _, req = tool_match.parse_catalogue_raw(text)
+                    _, req = parsed
                     from . import registry as _registry
 
                     # The veto-abstain path: the guard's argmax tool matched,
@@ -721,7 +741,9 @@ def _classify_known_schema(
                                 "reason": "no matching tool",
                             }
                 elif best_tool is not None:
-                    _, req = tool_match.parse_catalogue_raw(text)
+                    # Pre-parsed above (audit B4): identical pair, no second
+                    # catalogue scan.
+                    _, req = parsed
                     from . import registry, span_fill
 
                     # The function field may be malformed (a non-dict past
@@ -1164,9 +1186,8 @@ _EXCEPTION_TAIL = re.compile(
 # frame, a compiler path:line:col diagnostic. Only consulted AFTER the
 # router's atomic verdict, never instead of it; the 0.35 carve-out
 # itself is unchanged for marker-less text.
-_STRONG_ATOMIC_MARK = re.compile(
-    r"^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@"
-    r'|^[ \t]*File "'
+_STRONG_DIAGNOSTIC_MARK = re.compile(
+    r'^[ \t]*File "'
     r"|^\S+\.[A-Za-z0-9]+:\d+:\d+:",
     re.M,
 )
@@ -1184,22 +1205,58 @@ def _group_lines(raw_lines: list[str]) -> list[str]:
     """Group continuation lines (stack traces, tabs, 'at ...', 'Caused by:')
     with their parent log line."""
     grouped: list[str] = []
+    chunk: list[str] = []
+    has_traceback = False
     for raw in raw_lines:
         line = raw.strip()
         if not line:
             continue
-        prev = grouped[-1] if grouped else ""
-        if grouped and (
+        if chunk and not (
             raw.startswith((" ", "\t"))
             or line.startswith("Caused by:")
             or _FRAME_LINE.match(line)
-            or (line.startswith("...") or _EXCEPTION_TAIL.match(line))
-            and _TRACEBACK_MARK.search(prev)
+            or has_traceback and (line.startswith("...") or _EXCEPTION_TAIL.match(line))
         ):
-            grouped[-1] += "\n" + line
-        else:
-            grouped.append(line)
+            grouped.append("\n".join(chunk))
+            chunk.clear()
+            has_traceback = False
+        chunk.append(line)
+        if not has_traceback:
+            has_traceback = bool(_TRACEBACK_MARK.match(line))
+    if chunk:
+        grouped.append("\n".join(chunk))
     return grouped
+
+
+def _mostly_logs(router, raw_lines: list[str]) -> bool:
+    """Only marker-free atomic candidates need the line vote."""
+    lines = [ln.strip() for ln in raw_lines if ln.strip()]
+    total = len(lines)
+    if hasattr(router, "classes") and hasattr(router, "_logits"):
+        # The int8 encoder forwards each row separately (one session.run
+        # per row, never padded), so scoring rows one at a time is
+        # bit-identical to the batch call and allows an early exit.
+        def _encoder_preds():
+            for ln in lines:
+                yield router.predict([ln])[0]
+
+        predictions = _encoder_preds()
+    else:
+        predictions = (_route_with_confidence(router, ln)[0] for ln in lines)
+    count = 0
+    remaining = total
+    for pred in predictions:
+        remaining -= 1
+        if pred == "log_event":
+            count += 1
+            # Settled True: the count only grows from here.
+            if count >= 2 and count / total >= 0.35:
+                return True
+        # Settled False: even if every remaining line were a log, the
+        # final count could not reach either bound of the verdict below.
+        if count + remaining < 2 or (count + remaining) / total < 0.35:
+            return False
+    return count >= 2 and count / total >= 0.35
 
 
 def classify_dump(
@@ -1243,6 +1300,7 @@ def classify_dump(
             )
         ]
 
+    grouped_probe = None
     if template_cache is not None:
         # All-hit fast path: every grouped chunk resolves from a known
         # template, so the whole dump bypasses the encoder, including the
@@ -1275,27 +1333,19 @@ def classify_dump(
                 ]
 
     # Check if this is an atomic multi-line entity rather than a dump of separate logs
-    overall_schema, _, _ = _route_with_confidence(router, text)
+    # The whole-text verdict (schema, routed_by, conf) is captured HERE and
+    # reused by the atomic-take and no-results branches below — both used to
+    # re-call classify(), which re-routes the whole text and pays one extra
+    # whole-dump encoder forward per atomic or all-chatter request (audit B3;
+    # _classify_known_schema with the captured triple is what classify itself
+    # passes on, so the emitted records are byte-identical).
+    overall_schema, overall_by, overall_conf = _route_with_confidence(router, text)
     if overall_schema in _ATOMIC_SCHEMAS:
-        non_empty = [ln.strip() for ln in raw_lines if ln.strip()]
-        # One forward pass per line (the ONNX router forwards one row per
-        # session.run — review A2: co-batching is NOT inert on the int8
-        # graph); the skops fallback loops exactly as before. Semantics
-        # identical — same per-line argmax, same early-exits below.
-        if hasattr(router, "classes") and hasattr(router, "_logits"):
-            batch_preds = router.predict(non_empty)
-            log_line_count = sum(1 for p in batch_preds if p == "log_event")
-        else:
-            log_line_count = sum(
-                1 for ln in non_empty
-                if _route_with_confidence(router, ln)[0] == "log_event")
-        log_line_ratio = log_line_count / max(1, len(non_empty))
-        strong_atomic = _STRONG_ATOMIC_MARK.search(text)
-        if (log_line_count < 2 or log_line_ratio < 0.35
-                or strong_atomic):
+        diff_mark = _STRONG_DIFF_MARK.search(text)
+        if (diff_mark or _STRONG_DIAGNOSTIC_MARK.search(text)
+                or not _mostly_logs(router, raw_lines)):
             from . import registry as _registry
-            if (strong_atomic and _STRONG_DIFF_MARK.search(text)
-                    and "diff" in _registry.active()):
+            if diff_mark and "diff" in _registry.active():
                 # The @@ hunk proves a unified diff; the router's whole-text
                 # verdict for a diff-plus-log paste is diagnostic and the
                 # diagnostic extractor fills nothing for a diff — take the
@@ -1313,9 +1363,14 @@ def classify_dump(
                     )
                 ]
             return [
-                classify(
+                # The whole-text verdict was already routed above: build the
+                # record directly instead of re-routing through classify
+                # (audit B3). classify would pass exactly this triple on.
+                _classify_known_schema(
                     text,
-                    router=router,
+                    overall_schema,
+                    overall_by,
+                    overall_conf,
                     level_extractor=level_extractor,
                     component_extractor=component_extractor,
                     implicit_severity_extractor=implicit_severity_extractor,
@@ -1325,8 +1380,11 @@ def classify_dump(
             ]
 
 
-    # Group log lines with continuation lines (stack traces, tabs, 'at ...', 'Caused by:')
-    grouped = _group_lines(raw_lines)
+    # Group log lines with continuation lines (stack traces, tabs, 'at ...',
+    # 'Caused by:'). The template-cache probe above already ran the same
+    # deterministic grouping — reuse it instead of a second pass (audit A11).
+    grouped = grouped_probe if grouped_probe is not None \
+        else _group_lines(raw_lines)
 
     results: list[tuple[dict, dict]] = []
     for chunk in grouped:
@@ -1380,10 +1438,15 @@ def classify_dump(
                 _cache_learn(template_cache, cached_template, "log_event")
 
     if not results:
+        # All-chatter stream: the whole-text verdict was already routed
+        # above — build the record directly instead of re-routing through
+        # classify (audit B3). classify would pass exactly this triple on.
         results.append(
-            classify(
+            _classify_known_schema(
                 text,
-                router=router,
+                overall_schema,
+                overall_by,
+                overall_conf,
                 level_extractor=level_extractor,
                 component_extractor=component_extractor,
                 implicit_severity_extractor=implicit_severity_extractor,

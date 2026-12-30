@@ -128,9 +128,16 @@ def test_pipeline_clarifies_unfillable_numeric_request():
     assert meta["valid"] is True
 
 
-def test_module_has_no_heavy_dependencies():
-    import pathlib
+def test_module_has_no_heavy_top_level_dependencies():
+    import ast
+    from pathlib import Path
 
-    src = pathlib.Path(span_fill.__file__).read_text(encoding="utf-8")
-    for dep in ("torch", "transformers", "onnxruntime", "sklearn", "numpy"):
-        assert f"import {dep}" not in src
+    tree = ast.parse(Path(span_fill.__file__).read_text(encoding="utf-8"))
+    imported = set()
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            imported.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module.split(".")[0])
+    assert not imported.intersection(
+        {"torch", "transformers", "onnxruntime", "sklearn", "numpy"})

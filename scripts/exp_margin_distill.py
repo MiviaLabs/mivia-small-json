@@ -34,7 +34,6 @@ deliberate step. It refuses to write anywhere under models/.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import subprocess
 import sys
@@ -45,6 +44,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
+
+from mivia_small_json.integrity import sha256_file as _sha256  # noqa: E402
 
 # Reuse the shipped trainer's constants and export path so the artifact is
 # byte-for-byte the same *kind* of thing train_tool_match.py produces.
@@ -73,10 +74,6 @@ _MODELS_DIR = ROOT / "models"
 def load_rows(path: Path) -> list[dict]:
     return [json.loads(line) for line in
             path.read_text(encoding="utf-8").split("\n") if line.strip()]
-
-
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _rel(path: Path) -> str:

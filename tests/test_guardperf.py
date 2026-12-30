@@ -1,6 +1,6 @@
 """Guard performance spec: first-stage prune (default OFF) + eager warmup.
 
-Spec: guard-serve-performance External behavior only —
+Spec: docs/specs/guard-serve-performance/spec.md. External behavior only —
 no test reads pruner internals beyond the public ``select_survivors``
 contract, and there are no timing asserts anywhere (AGENTS.md: mechanical
 gates are deterministic; the latency report carries the numbers).
@@ -270,7 +270,7 @@ def test_pruner_failure_falls_back_to_the_full_catalogue(monkeypatch):
 
 # ---------------------------------------------------------------------------
 # Zero-lexical-overlap fallback (multilingual prune-recall wave, spec
-# guard-serve-performance Further Notes). A request whose
+# docs/specs/guard-serve-performance/spec.md Further Notes). A request whose
 # tokens share NO vocabulary with any tool span — the CJK/non-Latin case —
 # leaves BM25 without signal (every span scores 0.0, survivors degenerate to
 # the first k entries): the seam must skip the stage and score the FULL
@@ -552,6 +552,70 @@ def test_rest_warmup_failure_warns_and_startup_continues(
     assert "warmup step 'guard decision' failed" in err
 
 
+def test_rest_warmup_loads_grade_artifacts(monkeypatch):
+    """The grade-decision warmup step loads the /v1/grade artifacts.
+
+    Stub-based (the 2 GB sandbox law): the lang gate, register gate,
+    severity specialist and ordinal head loaders are spies returning
+    inert stubs, so the test pins the SEQUENCING — every /v1/grade
+    artifact is warm before ready — without loading the real severity
+    artifacts (exactly the lazy path ``pipeline.triage_severity`` walks
+    on the canonical scale for a first grade request).
+    """
+    pytest.importorskip("fastapi")
+    pytest.importorskip("mcp")
+    from starlette.testclient import TestClient
+
+    from mivia_small_json import api, fewshot_classifier
+
+    _fresh_guard_singleton(monkeypatch)
+    monkeypatch.setattr(tool_match, "load_matcher",
+                        lambda *a, **k: _StubGuard())
+
+    class _StubGate:
+        classes_ = [0, 1]
+
+        @staticmethod
+        def predict_proba(_texts):
+            # Below tau on the positive column: canonical register, so
+            # the warmup also reaches the shipped ordinal head (the
+            # specialist still loads — the gate's presence is what
+            # triggers that load, matching triage_severity's order).
+            return [[0.9, 0.1]]
+
+    class _StubHead:
+        def grade(self, text, anchors, with_set=False):
+            return (anchors[0], 0.9, [0]) if with_set \
+                else (anchors[0], 0.9)
+
+    calls = []
+
+    def _spy(name, value):
+        def _fn(*_a, **_k):
+            calls.append(name)
+            return value
+        return _fn
+
+    monkeypatch.setattr(tool_match, "load_lang_gate",
+                        _spy("lang_gate", (None, None)))
+    monkeypatch.setattr(tool_match, "load_register_gate",
+                        _spy("register_gate", (_StubGate(), 0.5)))
+    monkeypatch.setattr(tool_match, "load_severity_specialist",
+                        _spy("specialist", _StubHead()))
+    monkeypatch.setattr(tool_match, "load_severity_ordinal",
+                        _spy("ordinal", _StubHead()))
+    # The fewshot embed step must not pull the 118 MB session here.
+    monkeypatch.setattr(fewshot_classifier, "encoder", lambda: None)
+
+    app = api.create_app(token="", router=object())
+    with TestClient(base_url="http://127.0.0.1", app=app):
+        pass
+    assert calls == ["lang_gate", "register_gate", "specialist",
+                     "ordinal"], (
+        "the grade decision warmup step must load the /v1/grade "
+        "artifacts before ready")
+
+
 def test_sidecar_warms_before_the_accept_loop(monkeypatch):
     from mivia_small_json import serve
 
@@ -627,7 +691,7 @@ def test_sidecar_warmup_failure_warns_and_continues(monkeypatch, capsys):
 
 
 # ---------------------------------------------------------------------------
-# Embed prune backend (spec embed-tool-pruner) — additive
+# Embed prune backend (spec docs/specs/embed-tool-pruner/spec.md) — additive
 # backend tests; the deep embed coverage lives in tests/test_embedpruner.py.
 # ---------------------------------------------------------------------------
 

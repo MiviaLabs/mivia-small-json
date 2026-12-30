@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""zero-shot-select r3 corpus builder (zero-shot-select-r3,
+"""zero-shot-select r3 corpus builder (docs/specs/zero-shot-select-r3/spec.md,
 Source R `near-oos-pairs.jsonl` — synthesized near-domain oos questions).
 
 Two phases (the approved teacher pattern with blind sample re-check):

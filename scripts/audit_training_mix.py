@@ -24,7 +24,7 @@ carries ``arm`` so a trainer cannot start on another arm's stale pass
   5. provenance — every aux source file has sha256 + a PROVENANCE entry.
 
 ``--arm string-param-span-fill`` — the string-param span-fill arm
-(string-param-span-fill; re-registered declaration
+(docs/specs/string-param-span-fill/spec.md; re-registered declaration
 dated 2026-10-10, encoded in STRINGPARAM_TARGETS below). MEASURES the
 frozen corpus, the bfcl-silver file, and the (dropped) harvest-gold
 file from the bytes on disk — never from the builder's composition
@@ -36,7 +36,7 @@ the measured numbers, and ``extra_sha256`` binding the corpus files'
 shas.
 
 ``--arm realworld-slices-r1`` — the combined post-commit + slack data
-round (realworld-slices-r1, registered 2026-10-10
+round (docs/specs/realworld-slices-r1/spec.md, registered 2026-10-10
 BEFORE any candidate measurement; encoded in REALWORLD_R1_TARGETS below).
 MEASURES the corpus bytes on disk — per-source counts inside the declared
 bands, the increment text share <= 0.19 (declared mix math: worst case
@@ -65,13 +65,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from mivia_small_json.integrity import sha256_file as _sha256_of  # noqa: E402
+
 STAMP = ROOT / ".scratch/audit-mix-stamp.json"
 
 ARM_CHATOOD = "chat-ood"
 ARM_STRINGPARAM = "string-param-span-fill"
 ARM_REALWORLD_R1 = "realworld-slices-r1"
 
-# Round-2 declared targets (chat-ood ROUND 2).
+# Round-2 declared targets (docs/specs/chat-ood/spec.md ROUND 2).
 # language -> (min_rows, max_rows) in the aux chat corpus.
 TARGETS = {
     "en": (2800, 4500),   # 800 templates + real Discord/OASST (round-2)
@@ -80,7 +82,7 @@ TARGETS = {
     "de": (600, 820), "fr": (600, 820), "es": (600, 820),
     "pl": (350, 620), "ja": (300, 520), "nl": (200, 500),
 }
-# Round-3 EXTRA audit (chat-ood ROUND 3, re-declared
+# Round-3 EXTRA audit (docs/specs/chat-ood/spec.md ROUND 3, re-declared
 # 2026-10-10): the tickets extra corpus (MIVIA_EXTRA_INDOMAIN) gets the
 # same gate the aux chat corpus has had since round 2.
 EXTRA_OUT = ROOT / "data/real/multilang-tickets/multilang-tickets-v11.jsonl"
@@ -105,7 +107,7 @@ MIX_TOTAL_EXPECTED = (89_000, 92_000)  # round-3 measured band:
 # base 67,951 + aux v5 17,173 + v10 5,166 ~= 90.3k (the old
 # 92-95k window came from chatood2's disputable 90,909 meta)
 
-# --- string-param-span-fill arm (string-param-span-fill) --
+# --- string-param-span-fill arm (docs/specs/string-param-span-fill/spec.md) --
 # RE-REGISTERED DECLARATION (orchestrator, on the owner's curation mandate,
 # dated 2026-10-10; the spec amendment carries the same date):
 #   - harvest-gold source DROPPED (0 rows; measured reason: the committed
@@ -402,7 +404,7 @@ def audit_chatood() -> int:
 
 
 # --- string-param-span-fill arm ---------------------------------------------
-# (string-param-span-fill; re-registered declaration
+# (docs/specs/string-param-span-fill/spec.md; re-registered declaration
 # dated 2026-10-10, encoded in STRINGPARAM_TARGETS above. This audit
 # MEASURES the corpus bytes on disk — per-source counts, dedupe rate,
 # enum-slot share, template count, the frozen splits' shas — and never
@@ -702,7 +704,7 @@ def audit_stringparam(corpus_dir: Path = STRINGPARAM_CORPUS,
     return 0
 
 
-# --- unified-span-spike arm (unified-span-extractor) ------
+# --- unified-span-spike arm (docs/specs/unified-span-extractor/spec.md) ------
 # Registered phase-1 architecture spike (2026-10-10, BEFORE any candidate
 # measurement; single atomic addition by the spike agent). Declaration: the
 # EXISTING frozen round-1 corpus ONLY — data/real/spanfill/{train,dev}.jsonl
@@ -734,7 +736,7 @@ def audit_unified_span(frozen_dir: Path | None = None,
     failures: list[str] = []
     report: dict = {
         "declaration": {
-            "registered": "2026-10-10 (unified-span-extractor/"
+            "registered": "2026-10-10 (docs/specs/unified-span-extractor/"
                           "spec.md; phase-1 architecture spike, dev-only "
                           "measurement)",
             "sources": {"frozen_corpus": "data/real/spanfill/"
@@ -843,7 +845,7 @@ def audit_unified_span(frozen_dir: Path | None = None,
     return 0
 
 
-# --- realworld-slices-r1 arm (realworld-slices-r1) --------
+# --- realworld-slices-r1 arm (docs/specs/realworld-slices-r1/spec.md) --------
 # Registered 2026-10-10 BEFORE any candidate measurement (owner order: ONE
 # combined data round for the two stuck slices). Declaration encoded here:
 # per-source admitted-row bands (source -> (min, max)), the increment text
@@ -1042,7 +1044,7 @@ def audit_realworld_r1(stamp_path: Path = STAMP) -> int:
     failures: list[str] = []
     report: dict = {
         "declaration": {
-            "registered": "2026-10-10 (realworld-slices-r1/"
+            "registered": "2026-10-10 (docs/specs/realworld-slices-r1/"
                           "spec.md; BEFORE any candidate measurement)",
             "sources": {k: list(v)
                         for k, v in REALWORLD_R1_SOURCES.items()},
@@ -1299,7 +1301,7 @@ def audit_realworld_r1(stamp_path: Path = STAMP) -> int:
     return 0
 
 
-# --- zero-shot-select-r1 arm (zero-shot-select-r1) --------
+# --- zero-shot-select-r1 arm (docs/specs/zero-shot-select-r1/spec.md) --------
 # Registered 2026-10-11 BEFORE any candidate measurement. The rank/select
 # surface's first entailment-shaped, label-set-diverse corpus: S1 listwise
 # sibling negatives (Banking77+CLINC150 train), S2 learned-null pairs,
@@ -1339,10 +1341,6 @@ def _zs_b77_rows() -> list[tuple[str, str]]:
 def _zs_clinc_rows(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(
         encoding="utf-8").splitlines() if line.strip()]
-
-
-def _sha256_of(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
 def audit_zs_select_r1(corpus_dir: Path = ZS_SELECT_R1_DIR,
@@ -1534,7 +1532,7 @@ def audit_zs_select_r1(corpus_dir: Path = ZS_SELECT_R1_DIR,
     return 0
 
 
-# --- zero-shot-select-r2 arm (zero-shot-select-r2) --------
+# --- zero-shot-select-r2 arm (docs/specs/zero-shot-select-r2/spec.md) --------
 # Registered 2026-10-11 BEFORE any candidate measurement. Executes the r1
 # falsification's next-round spec: NLI-converted entailment pairs
 # (MNLI/SNLI/ANLI train splits -> select shape; the referee defect) plus
@@ -1731,7 +1729,7 @@ def audit_zs_select_r2(corpus_dir: Path = ZS_SELECT_R2_DIR,
 
 
 # ---------------------------------------------------------------------------
-# Arm: zero-shot-select r3 (zero-shot-select-r3).
+# Arm: zero-shot-select r3 (docs/specs/zero-shot-select-r3/spec.md).
 # Listwise-softmax rank round + near-domain oos supply. The r1 corpus files
 # AND the r2 referee-recipe files are reused IN PLACE (both sides' sha256
 # sidecars bound as tamper checks); the ONE new file is near-oos-pairs.jsonl
@@ -1759,7 +1757,7 @@ ZS_SELECT_R3_NULL_COMBOS = {
 }
 ZS_SELECT_R3_B_ROWS = 240          # 160 near-oos + 80 r1-train impostors
 
-# --- zero-shot-select r4 (the completing run; zero-shot-select-r4/
+# --- zero-shot-select r4 (the completing run; docs/specs/zero-shot-select-r4/
 # spec.md). r4 trains on the SAME committed bytes as r3 (the r3 gates are
 # re-run verbatim) and adds ONE declared-composition gate: the rank-mix
 # weighted train mass under the REGISTERED de-dilution weights (per-pair

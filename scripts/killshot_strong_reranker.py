@@ -22,24 +22,21 @@ Read-only apart from the model download.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # scripts/ helpers (_common)
+
+from _common import read_jsonl as _rows  # noqa: E402
 
 BFCL = ROOT / "data" / "incoming" / "external" / "bfcl"
 FP_EVAL = BFCL / "irrelevance_eval.jsonl"
 CALLS = BFCL / "calls.jsonl"
 SHIPPED = {"abstention": 69.3, "retention": 97.3}
 SELECTIVENET = {"abstention": 80.1, "retention": 95.6}
-
-
-def _rows(path: Path) -> list[dict]:
-    return [json.loads(line) for line in
-            path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def main() -> int:

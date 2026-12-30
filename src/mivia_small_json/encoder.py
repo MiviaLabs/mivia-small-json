@@ -247,18 +247,11 @@ def load_encoder(path: Path | str | None = None,
             _warn(f"tokenizer failed its sha256 check: "
                   f"{tokenizer_path.name}; refusing unverified load")
             return None
-        import onnxruntime as ort
         from tokenizers import Tokenizer
 
-        from .ort_runtime import apply_cpu_thread_budget, session_options
+        from .ort_runtime import cpu_session
 
-        # Same thread budget as the guard (tool_match._cpu_session): the
-        # router used to run on ORT's default pool and could oversubscribe
-        # the cores the guard's session already holds (review §11).
-        session = ort.InferenceSession(
-            str(path),
-            sess_options=apply_cpu_thread_budget(session_options()),
-            providers=["CPUExecutionProvider"])
+        session = cpu_session(path)
         tokenizer = Tokenizer.from_file(str(tokenizer_path))
         # No tokenizer-side truncation or padding: _logits applies
         # head-tail truncation per sequence (keeping both ends inside the

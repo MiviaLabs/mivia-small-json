@@ -2,7 +2,7 @@
 """Merge agent-authored multilingual intent queries into pair form.
 
 Reads data/incoming/multilang-intents/{banking77,clinc150}-{lang}.jsonl
-(guideline: universal-structuring/
+(guideline: docs/specs/universal-structuring/
 annotation-guideline-multilang-intents.md), drops any text that matches
 an eval surface or the English corpus (contamination discipline, same as
 scripts/build_intent_pairs.py), samples 3 negatives per row from the

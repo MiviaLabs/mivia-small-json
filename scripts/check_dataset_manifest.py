@@ -26,18 +26,23 @@ Verify (the CI gate; exits non-zero and names every drifted path):
 
     python scripts/check_dataset_manifest.py
 
-Stdlib only, deterministic ordering, no network, no git dependency.
+Deterministic ordering, no network, no git dependency. Hashes go through
+the package's shared streaming helper (audit A13); the src-path insert
+below provides it without assuming an editable install.
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from mivia_small_json.integrity import sha256_file as _sha256  # noqa: E402
+
 MANIFEST_REL = Path("data") / "dataset-manifest.json"
 
 # Globs are relative to the root and cover only committed corpora.
@@ -56,14 +61,6 @@ def corpus_files(root: Path) -> list[Path]:
     for pattern in CORPUS_GLOBS:
         found.update(root.glob(pattern))
     return sorted(found, key=lambda p: p.relative_to(root).as_posix())
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _count_rows(path: Path) -> int:

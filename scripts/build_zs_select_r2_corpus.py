@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""zero-shot-select r2 corpus builder (zero-shot-select-r2).
+"""zero-shot-select r2 corpus builder (docs/specs/zero-shot-select-r2/spec.md).
 
 Two NEW files under data/real/zero-shot-select-r2/ (the r1 corpus files are
 reused IN PLACE — bytes untouched, sha-bound by the audit gate):

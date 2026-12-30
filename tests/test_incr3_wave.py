@@ -1,5 +1,5 @@
 """Increment 3 — per-slot top-K (slot,span) assignment
-(string-param-span-fill, INCREMENT 3 section,
+(docs/specs/string-param-span-fill/spec.md, INCREMENT 3 section,
 2026-10-10).
 
 The registered residual texture of the increment-2 falsification

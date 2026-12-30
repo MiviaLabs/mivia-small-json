@@ -24,7 +24,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 REPORT = ROOT / "reports" / "benchmark-unified.md"
+
+from _common import active_router_sha  # noqa: E402
 
 # Published references, for context only.
 PUBLISHED_DRAIN_PA = 0.865   # ICSE 2019, arXiv:1811.03509, Table IV
@@ -102,14 +105,10 @@ def _is_json_object(text: str) -> bool:
         return False
 
 
-def run_tool_call() -> dict:
-    from mivia_small_json import bootstrap, pipeline
-    from mivia_small_json.model import MODEL_PATH
-    from mivia_small_json.tool_call import register_tool_call_schema, repair_arguments
+def run_tool_call(router) -> dict:
+    from mivia_small_json import pipeline
+    from mivia_small_json.tool_call import repair_arguments
 
-    bootstrap.register_example_schemas()
-    register_tool_call_schema()
-    router = pipeline.load_router(MODEL_PATH)
     rows = [json.loads(line) for line in
             (ROOT / "data" / "real" / "tool_call" / "dev.jsonl")
             .read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -134,23 +133,23 @@ def run_agent_step() -> dict:
     scripts/bench_agent_step.py): the frozen held-out set is 4-schema and
     carries no agent_step rows."""
     mod = _load("bench_agent_step", "scripts/bench_agent_step.py")
-    mod._register_schemas()
     return mod.evaluate()
 
 
-def _active_router_size() -> tuple[int, str]:
+def _active_router_size(router) -> tuple[int, str]:
     """Bytes and artifact name for the router the pipeline actually serves.
 
     ``load_active_router`` prefers the ONNX encoder and falls back to the
     skops router only when the encoder artifact or its runtime is
     unavailable. Reading ``MODEL_PATH`` unconditionally reported the
     fallback (353 KB) even while the ~23 MB encoder was serving, so the
-    row names the artifact it measured.
+    row names the artifact it measured. Takes the router loaded once in
+    ``main`` so no artifact is loaded twice.
     """
-    from mivia_small_json import encoder, pipeline
+    from mivia_small_json import encoder
     from mivia_small_json.model import MODEL_PATH
 
-    if isinstance(pipeline.load_active_router(), encoder.EncoderRouter):
+    if isinstance(router, encoder.EncoderRouter):
         path = encoder.DEFAULT_MODEL
     else:
         path = MODEL_PATH
@@ -158,19 +157,25 @@ def _active_router_size() -> tuple[int, str]:
 
 
 def main() -> int:
+    # One load, reused everywhere: the ONNX encoder when present, else the
+    # skops fallback. The report names the bytes scored (audit A1 / rule 10).
+    from mivia_small_json.pipeline import load_active_router
+
+    router = load_active_router()
     per_schema = run_per_schema()
     loghub_overall, loghub_per = run_loghub_templates()
     external = run_external()
-    tool_call = run_tool_call()
+    tool_call = run_tool_call(router)
     agent_step = run_agent_step()
-    size, size_label = _active_router_size()
+    size, size_label = _active_router_size(router)
 
     r, f = per_schema["rules"], per_schema["full"]
     lines = [
         "# Unified benchmark report — mivia-small-json",
         "",
         f"Run: {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} · "
-        "script: `scripts/bench_all.py`",
+        "script: `scripts/bench_all.py` · "
+        f"router: {active_router_sha(router)}",
         "",
         "## 1. Internal per-schema (frozen held-out, 4-schema world)",
         "",

@@ -444,7 +444,7 @@ ROUTING_DOMAINS_10 = {
 
 # Pinned on the SERVED select surface — re-measured 2026-10-11 on the
 # wired select-rank head (owner wiring decree,
-# zero-shot-select-r2: models/select-rank-int8.onnx +
+# docs/specs/zero-shot-select-r2/spec.md: models/select-rank-int8.onnx +
 # its own band-tau calibration). Bands are absolute with +/- 0.06
 # headroom so a regressed artifact cannot pass silently. The pre-wiring
 # bands (recorded 2026-10-06 on the guard rank split, re-verified

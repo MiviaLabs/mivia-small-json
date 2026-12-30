@@ -5,16 +5,13 @@ ordered cutpoints on a single latent score. The tier is the number of
 cutpoints the latent exceeds, so adjacent boundaries share one decision axis.
 """
 
-import importlib.util
-from pathlib import Path
-
 from mivia_small_json.severity_head import (
     CANONICAL_SEVERITY_ANCHORS,
     coral_probability,
     cumulative_tier,
 )
 
-ROOT = Path(__file__).resolve().parents[1]
+from _helpers import load_script
 
 
 def test_cumulative_tier_counts_exceeded_cutpoints():
@@ -43,11 +40,7 @@ def test_canonical_scale_matches_the_bench_templates():
     """One scale: the package constant and the bench/training templates must
     not drift, or `triage_severity` would route the canonical anchors to the
     cross-encoder instead of the promoted ordinal head."""
-    spec = importlib.util.spec_from_file_location(
-        "bench_zero_shot_primitives",
-        ROOT / "scripts" / "bench_zero_shot_primitives.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = load_script("bench_zero_shot_primitives")
     assert list(CANONICAL_SEVERITY_ANCHORS) == list(mod.SEVERITY_ANCHORS_EXCLUSIVE)
 
 

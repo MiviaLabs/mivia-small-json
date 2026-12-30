@@ -34,16 +34,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from mivia_small_json import bootstrap  # noqa: E402
-from mivia_small_json.diagnostic import register_diagnostic_schema  # noqa: E402
-from mivia_small_json.diff_comment import (  # noqa: E402
-    register_diff_and_review_schemas,
-)
 from mivia_small_json.pipeline import classify, load_active_router  # noqa: E402
-from mivia_small_json.tool_call import (  # noqa: E402
-    register_no_tool_call_schema,
-    register_tool_call_schema,
-)
 
 DEFAULT_DATASET = (
     ROOT / "data" / "incoming" / "external" / "swebench" / "swebench_lite_100.json"
@@ -66,12 +57,8 @@ def run_benchmark(
     dataset_path: Path,
     limit: int | None = None,
 ) -> dict:
-    bootstrap.register_example_schemas()
-    register_tool_call_schema()
-    register_no_tool_call_schema()
-    register_diagnostic_schema()
-    register_diff_and_review_schemas()
-
+    # load_active_router boots the full shipped schema world itself
+    # (bootstrap.register_all_schemas); the register block was redundant (A16).
     if not dataset_path.is_file():
         raise FileNotFoundError(f"SWE-bench dataset not found: {dataset_path}")
 

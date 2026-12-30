@@ -29,21 +29,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from mivia_small_json import bootstrap  # noqa: E402
-from mivia_small_json.diagnostic import register_diagnostic_schema  # noqa: E402
-from mivia_small_json.diff_comment import (  # noqa: E402
-    register_diff_and_review_schemas,
-)
 from mivia_small_json.model import MODEL_PATH  # noqa: E402
 from mivia_small_json.pipeline import (  # noqa: E402
     classify,
     load_active_router,
     load_router,
-)
-from mivia_small_json.tool_call import (  # noqa: E402
-    register_no_tool_call_schema,
-    register_tool_call_schema,
-    register_tool_clarification_schema,
 )
 
 
@@ -323,12 +313,8 @@ def main() -> int:
     _pin_single_cpu()
 
     # Register all active schemas
-    bootstrap.register_example_schemas()
-    register_tool_call_schema()
-    register_no_tool_call_schema()
-    register_tool_clarification_schema()
-    register_diagnostic_schema()
-    register_diff_and_review_schemas()
+    # load_active_router below boots the full shipped schema world itself;
+    # the register block was redundant (audit A16).
 
     print("Loading test workloads...")
     workloads = _load_workloads()

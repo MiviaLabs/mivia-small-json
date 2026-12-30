@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Phase-0 decomposition of the residual guard quadrants (spec
-residual-quadrant-decision-layer §2).
+docs/specs/residual-quadrant-decision-layer/spec.md §2).
 
 Diagnosis only — no bar, read-only on the eval (scores are computed, never
 trained on, never tuned from). For each weak category (infeasible,

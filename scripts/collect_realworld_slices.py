@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Collect + curate the 6 real-world routing eval slices (2026-10-08 task).
 
-Slices (task table: realworld-routing-slices):
+Slices (task table: docs/specs/realworld-routing-slices/spec.md):
 
 - issue-realworld-v2  real GitHub issues, varied wording, NOT template-shaped
                       -> issue            (GitHub REST, unauthenticated urllib)

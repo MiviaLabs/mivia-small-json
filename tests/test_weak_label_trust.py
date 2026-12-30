@@ -435,6 +435,49 @@ def _digest_of(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def test_a_retrained_cycle_refreshes_its_own_calibration(tmp_path):
+    """Training invalidates the record, so the cycle measures again.
+
+    Without this step every cycle after the first retrain would find no
+    calibration and fall back to the second tier only.
+    """
+    from mivia_small_json.pipeline import load_router
+
+    bootstrap.register_example_schemas()
+    root = _cycle_root(tmp_path)
+    report = {}
+
+    record = flywheel._refresh_calibration(root, load_router(MODEL_PATH), report)
+
+    assert record is not None
+    assert report["calibration_refreshed"]["status"] == "measured"
+    assert record["max_significant_error"] <= label.CALIBRATION_MAX_ERROR
+    written = json.loads((root / label.CALIBRATION_PATH).read_text(encoding="utf-8"))
+    # The record must name the artifact that was measured, not merely the
+    # one whose sidecar happened to sit beside the record.
+    assert written["router_sha256"] == _digest_of(root / "models" / "router.skops")
+    assert "environment" in written
+
+
+def test_refresh_replaces_a_stale_record_with_the_new_artifact(tmp_path):
+    """A stale hash must not survive a refresh."""
+    from mivia_small_json.pipeline import load_router
+
+    bootstrap.register_example_schemas()
+    root = _cycle_root(tmp_path)
+    # The record claims an artifact the sidecar knows is not there.
+    (root / label.CALIBRATION_PATH).write_text(json.dumps({
+        "source": "data/synthetic/dev.jsonl", "n": 750,
+        "max_significant_error": 0.02, "router_sha256": "stale"}), encoding="utf-8")
+    assert label.calibration_from_disk(root) is None
+
+    flywheel._refresh_calibration(root, load_router(MODEL_PATH), {})
+
+    refreshed = json.loads((root / label.CALIBRATION_PATH).read_text(encoding="utf-8"))
+    assert refreshed["router_sha256"] == _digest_of(root / "models" / "router.skops")
+    assert label.calibration_from_disk(root) is not None
+
+
 def test_a_training_cycle_actually_calls_the_refresh(monkeypatch, tmp_path):
     """The refresh is wired into the accepted retrain path.
 

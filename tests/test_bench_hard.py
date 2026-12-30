@@ -6,19 +6,15 @@ smoke test asserts the metric families are present, following the
 bench-report prior art.
 """
 
-import importlib.util
 import random
 from pathlib import Path
+from _helpers import load_script
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def _load():
-    spec = importlib.util.spec_from_file_location(
-        "bench_hard", ROOT / "scripts" / "bench_hard.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return load_script("bench_hard")
 
 
 def test_transforms_are_deterministic():

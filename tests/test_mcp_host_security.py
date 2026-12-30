@@ -1,6 +1,6 @@
 """MCP host-header security: the env bridge must behave as documented.
 
-Regression (found probing a dev deployment):
+Regression (found probing the Railway dev deployment, 2026-10-08):
 ``create_app`` passed ``transport_security=None`` when no allowlist was
 configured, which makes the SDK auto-enable localhost-only DNS-rebinding
 protection — and through that stack every Host was rejected with 421,
@@ -52,8 +52,7 @@ def test_no_allowlist_protection_off_accepts_any_host(monkeypatch):
 def test_allowlist_accepts_listed_host_and_rejects_others(monkeypatch):
     from starlette.testclient import TestClient
 
-    monkeypatch.setenv("MIVIA_ALLOWED_HOSTS",
-                           "mivia.example.com, mivia.example.org")
+    monkeypatch.setenv("MIVIA_ALLOWED_HOSTS", "mivia.example.com, mivia.ai")
     app = api.create_app(token="t")
     with TestClient(app) as client:
         assert _initialize(client, "mivia.example.com") == 200
@@ -67,7 +66,7 @@ def test_allowlist_via_argument_matches_env_bridge(monkeypatch):
     app = api.create_app(token="t", allowed_hosts=["mivia.example.com"])
     with TestClient(app) as client:
         assert _initialize(client, "mivia.example.com") == 200
-        assert _initialize(client, "mivia.example.org") == 421
+        assert _initialize(client, "mivia.ai") == 421
 
 
 def _captured_transport_security(monkeypatch, token):

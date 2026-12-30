@@ -154,7 +154,6 @@ class TeachReport:
 
 def teach_schema(name: str, spec: dict, examples: list[dict],
                  routing: dict | None = None,
-                 classifiers: bool = True,
                  defaults: dict | None = None) -> TeachReport:
     """Register ``name`` from examples; return what was learned.
 
@@ -196,7 +195,7 @@ def teach_schema(name: str, spec: dict, examples: list[dict],
             continue
         observed = [(ex.get("text") or "", str(_gold(ex).get(f)))
                     for ex in examples if _gold(ex).get(f) is not None]
-        if (classifiers and len(observed) >= MIN_CLASSIFIER_EXAMPLES
+        if (len(observed) >= MIN_CLASSIFIER_EXAMPLES
                 and len({v for _, v in observed}) >= 2):
             clf = _train_field_classifier([t for t, _ in observed],
                                           [v for _, v in observed])

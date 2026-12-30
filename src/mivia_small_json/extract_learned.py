@@ -130,33 +130,34 @@ def implicit_message_features(text: str) -> list[str]:
 # --- Model loaders (sha256-verified skops) ---------------------------------
 
 def _load_skops_verified(p: Path, name: str):
+    p = Path(p)
     sidecar = p.parent / (p.name + ".sha256")
     if not sidecar.is_file():
         sidecar = p.parent / (p.stem + ".sha256")
-    try:
-        if not p.is_file():
-            return None
-        if not sidecar.is_file():
-            _warn(f"sha256 sidecar missing: {sidecar}; refusing unverified load")
-            return None
-        expected, problem = integrity.expected_digest(sidecar)
-        if problem == "malformed":
-            _warn(f"malformed sha256 sidecar: {sidecar}; refusing unverified load")
-            return None
-        digest = integrity.sha256_file(p)
-        if not integrity.digests_match(digest, expected):
+
+    def _warn_verified(kind, *info):
+        if kind == "missing":
+            return None  # silent: an absent extractor simply disables the learned path
+        if kind == "sidecar_missing":
+            _warn(f"sha256 sidecar missing: {info[0]}; refusing unverified load")
+        elif kind == "sidecar_problem":
+            _sidecar, problem = info
+            if problem == "missing":
+                _warn(f"sha256 sidecar missing: {_sidecar}; refusing unverified load")
+            else:
+                _warn(f"malformed sha256 sidecar: {_sidecar}; refusing unverified load")
+        elif kind == "mismatch":
+            _p, _sidecar, expected, digest = info
             _warn(
-                f"sha256 mismatch for {p.name} "
+                f"sha256 mismatch for {_p.name} "
                 f"(sidecar {expected[:12]}..., actual {digest[:12]}...); "
                 "refusing unverified load"
             )
-            return None
-        import skops.io as sio
+        elif kind == "load_failed":
+            exc = info[0]
+            _warn(f"{name} load failed ({type(exc).__name__}: {exc})")
 
-        return sio.load(p, trusted=sio.get_untrusted_types(file=p))
-    except Exception as exc:
-        _warn(f"{name} load failed ({type(exc).__name__}: {exc})")
-        return None
+    return integrity.load_skops_verified(p, sidecar=sidecar, name=name, warn=_warn_verified)
 
 
 def load_level_extractor(path: Path | str | None = None):

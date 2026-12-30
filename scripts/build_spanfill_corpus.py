@@ -84,10 +84,8 @@ TITLE_POOL = ["Checkout 504s for EU customers", "Login loop on Safari",
               "Duplicate charges on retry", "Slow dashboard queries",
               "Webhook deliveries failing", "Password reset emails delayed"]
 CHANNEL_POOL = ["eng-payments", "incidents", "support-eu", "deploys", "alerts"]
-ACCOUNT_POOL = ["payments-bot@mivia.example.com",
-                "deploy@svc.mivia.example.com",
-                "ci-runner@svc.mivia.example.com",
-                "alerts@svc.mivia.example.com"]
+ACCOUNT_POOL = ["payments-bot@mivia.ai", "deploy@svc.mivia.ai",
+                "ci-runner@svc.mivia.ai", "alerts@svc.mivia.ai"]
 POOL_POOL = ["orders-primary", "analytics-ro", "sessions", "billing"]
 ORDER_POOL = ["ORD-48213", "ORD-90211", "ORD-11784", "ORD-55390"]
 BODY_POOL = ["deploy finished, watching metrics", "on-call paged for the 504 spike",

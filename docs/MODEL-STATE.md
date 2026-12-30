@@ -27,6 +27,7 @@ fine-tuned and quantized; see [NOTICE](NOTICE.md).
 | Component / level extractors | LogHub 32k | component **100.0%**, explicit level **99.98%** |
 | Prose title/body extractor | reality samples (1k en + 1k de tickets, 300 PRs) | title exact **71.8 / 67.5%** en/de, body recall **0.997 / 0.995**; PRs 21.7% / 0.958 |
 | Log templates | LogHub 16 systems | GA **0.8873** / PA 0.4063 |
+| Prose title/body extractor | reality samples (1k en + 1k de tickets, 300 PRs) | title exact **71.8 / 67.5%** en/de, body recall **0.997 / 0.995**; PRs 21.7% / 0.958 |
 | Tool-match guard | guard eval (5,100 rows) | **79.7% abstention @ 95.1% retention** (threshold 0.6020); catalogue AUC **0.9030**; no_tool_needed **95.4%**; session-transfer rank serves **71.5%** of real agent-session invocations (AUC 0.93) |
 | Guard residuals | same eval | infeasible 36.7% / sibling_swap 63.5% / ask_followup 74.8% — the served outcome for unsure cases is the honest CLARIFY path |
 | Zero-shot select (tool head) | Banking77 fresh reserve (n=600) | **81.0% top-1** with the wired select-rank head; binary referee expected-yes/no **99.6 / 99.6**; abstention via band-tau confidence gating; rollback `MIVIA_SELECT_RANK_HEAD=legacy` |

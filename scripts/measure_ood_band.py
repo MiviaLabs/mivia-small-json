@@ -9,7 +9,7 @@ never modified. Phases:
               GO/NO-GO: >= +5pp OOD rejection over energy at equal
               in-domain retention
 
-Pre-registered bars live in ood-routing-band This
+Pre-registered bars live in docs/specs/ood-routing-band/spec.md. This
 script only MEASURES and writes reports; changing encoder.IN_DOMAIN_ENERGY
 is a separate, reviewed step.
 """

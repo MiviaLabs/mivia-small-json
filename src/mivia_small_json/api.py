@@ -1,6 +1,7 @@
 # Copyright 2026 MiviaLabs LLC
 # SPDX-License-Identifier: Apache-2.0
-"""Internet-facing serving API: REST quartet + MCP over streamable HTTP.
+"""Internet-facing serving API: POST /v1 inference routes + MCP over
+streamable HTTP.
 
 This is the deployable surface (Dockerfile in the repo root builds it). The
 stdlib sidecar (``serve.py``) and the stdio MCP server (``mcp.py``) stay
@@ -40,7 +41,7 @@ except ``/health`` when the env var is set; open when unset):
   empty text yields the defaults record on REST — the MCP tool requires
   non-empty text).
 
-Per-key metering + quota (2026-10-10, spec per-key-metering/
+Per-key metering + quota (2026-10-10, spec docs/specs/per-key-metering/
 spec.md; opt-in via ``MIVIA_METERING_DB``, default ./data/metering.sqlite3,
 gitignored): per-key ``mvk_live_…`` bearers (sha256-hashed at rest,
 plaintext shown once), free tier 1,000 calls/month (``MIVIA_FREE_CALLS_LIMIT``
@@ -119,7 +120,7 @@ MAX_EXAMPLE_CHARS = 1024
 
 
 # --------------------------------------------------------------------------
-# Eager warmup (spec guard-serve-performance): the served
+# Eager warmup (spec docs/specs/guard-serve-performance/spec.md): the served
 # surfaces exercise every artifact they serve BEFORE reporting ready, so the
 # first request pays decision latency only. Warmup loads nothing new — every
 # artifact here is one the first request would load lazily anyway — and a
@@ -190,11 +191,22 @@ def _warmup(router) -> None:
         print("[mivia-small-json] warmup: fewshot embed session ready",
               file=sys.stderr)
 
+    def _grade_warmup():
+        # The /v1/grade artifacts on the canonical-scale path: the lang
+        # gate, the register gate, the severity specialist and the
+        # ordinal head all load through the shipped sha-verified loaders
+        # — the same lazy path a real grade request hits. triage_severity
+        # never raises (a broken optional artifact degrades to ask), so
+        # this step's guarded failure branch below mirrors the contract
+        # without ever firing in practice.
+        return pipeline.triage_severity(_WARMUP_TEXT, _canonical_anchors())
+
     steps = (
         ("router classify",
          lambda: pipeline.classify(_WARMUP_TEXT, router)),
         ("guard decision", _guard_warmup),
         ("fewshot embed", _fewshot_warmup),
+        ("grade decision", _grade_warmup),
     )
     for name, step in steps:
         try:
@@ -517,7 +529,7 @@ def do_select(text: str, candidates: Any, head: str = "tool") -> dict:
     """Zero-shot multi-candidate pick with an ambiguity status.
 
     ``head="tool"`` (default) serves the WIRED zero-shot select-rank head
-    (OWNER WIRING DECREE 2026-10-11, zero-shot-select-r2/
+    (OWNER WIRING DECREE 2026-10-11, docs/specs/zero-shot-select-r2/
     spec.md: Banking77 select 81.00 fresh-reserve top-1, binary referee
     99.6/99.6; the 85-parity and null-abstention bars are a registered
     accepted trade). Its own band-tau calibration gates
@@ -573,22 +585,12 @@ def do_repair(raw_arguments: str) -> dict:
     recover the arguments (measured 2026-10-08: single-quote payloads with
     mixed Python literals and XML-wrapped calls can collapse to ``{}``).
     """
-    from .tool_call import _strip_fences, repair_arguments
+    from .tool_call import repair_with_lossy
 
     if len(raw_arguments) > MAX_TEXT_CHARS:
         raise OverflowError(f"raw_arguments exceeds {MAX_TEXT_CHARS} chars")
 
-    repaired = repair_arguments(raw_arguments)
-    lossy = False
-    stripped = raw_arguments.strip()
-    unfenced = _strip_fences(stripped).strip()
-    is_empty_object = (
-        unfenced.startswith("{")
-        and unfenced.endswith("}")
-        and not unfenced[1:-1].strip()
-    )
-    if repaired == "{}" and bool(stripped) and not is_empty_object:
-        lossy = True
+    repaired, lossy = repair_with_lossy(raw_arguments)
     return {"repaired": repaired, "lossy": lossy}
 
 
@@ -750,7 +752,7 @@ class BearerMiddleware:
     half of a tokenless deployment (the MCP half is covered by the
     transport security settings).
 
-    2026-10-10 (per-key metering, spec per-key-metering):
+    2026-10-10 (per-key metering, spec docs/specs/per-key-metering/spec.md):
     two optional identity sources were added — ``admin_key`` (the
     ``MIVIA_ADMIN_KEY`` bootstrap credential) and ``key_lookup`` (per-key
     ``mvk_live_…`` resolution against the metering store). Both are None
@@ -770,10 +772,16 @@ class BearerMiddleware:
         self.admin_key = admin_key
         self.key_lookup = key_lookup
 
-    def _identity(self, provided: str):
+    async def _identity(self, provided: str):
         """Identity for a bearer that did NOT match the static token:
         an identity dict, the string ``"invalid"`` (a presented mvk
-        credential failed), or None (anonymous)."""
+        credential failed), or None (anonymous).
+
+        Async (audit B5): the per-key ``key_lookup`` is a lock-held sqlite
+        read against the metering store — it runs in the worker threadpool
+        (the same helper ``_core``/``/health`` use), never on the event
+        loop. Static/admin compares stay on the loop (pure hmac).
+        """
         bare = provided[7:].strip() if provided.startswith("Bearer ") else ""
         if self.admin_key and bare and hmac.compare_digest(
                 bare.encode("utf-8", "replace"),
@@ -781,7 +789,7 @@ class BearerMiddleware:
             return {"kind": "admin"}
         if self.key_lookup is not None and bare.startswith(
                 metering.KEY_PREFIX):
-            row = self.key_lookup(bare)
+            row = await run_in_threadpool(self.key_lookup, bare)
             if row is not None:
                 return row
             return "invalid"
@@ -813,7 +821,7 @@ class BearerMiddleware:
                     if name == b"authorization":
                         provided = value.decode("latin-1")
                         break
-                ident = self._identity(provided)
+                ident = await self._identity(provided)
             if ident == "invalid":
                 body = json.dumps({"error": "unauthorized"}).encode()
                 await send({"type": "http.response.start", "status": 401,
@@ -839,7 +847,8 @@ class BearerMiddleware:
             provided[7:].strip().encode("utf-8", "replace"),
             self.token.encode("utf-8", "replace"))
         if not ok:
-            ident = self._identity(provided)  # admin / per-key (2026-10-10)
+            # admin / per-key (2026-10-10); awaited off the loop (audit B5)
+            ident = await self._identity(provided)
             if ident is None or ident == "invalid":
                 body = json.dumps({"error": "unauthorized"}).encode()
                 await send({"type": "http.response.start", "status": 401,
@@ -910,7 +919,8 @@ def create_app(token: str | None = None, allowed_hosts: list[str] | None = None,
                admin_key: str | None = None,
                free_calls_limit: int | None = None,
                max_concurrent_inference: int | None = None):
-    """Build the FastAPI app (REST quartet + mounted MCP server).
+    """Build the FastAPI app (the POST /v1 inference routes + the mounted
+    MCP server).
 
     ``token``: bearer token; ``None`` reads ``MIVIA_API_TOKEN`` (empty/unset
     = open, local-dev default). ``allowed_hosts``: MCP DNS-rebinding allow
@@ -921,7 +931,7 @@ def create_app(token: str | None = None, allowed_hosts: list[str] | None = None,
     ``None`` reads ``MIVIA_MAX_CONCURRENT_INFERENCE`` (default 8, floored
     at 1, garbage falls back to the default).
 
-    Per-key metering + quota (spec per-key-metering,
+    Per-key metering + quota (spec docs/specs/per-key-metering/spec.md,
     2026-10-10): OPT-IN — active iff ``MIVIA_METERING_DB`` (or
     ``metering_db=`` / a prebuilt ``metering_store=``) is set; the
     documented deployment default for the variable is
@@ -1309,13 +1319,17 @@ def create_app(token: str | None = None, allowed_hosts: list[str] | None = None,
     app.post("/internal/fewshot/infer", name="fewshot_infer")(fs_infer_ep)
 
     # -- Metering plane (exists only when metering is on; spec
-    #    per-key-metering sections 10-11) --------------
+    #    docs/specs/per-key-metering/spec.md sections 10-11) --------------
     if metering_store is not None:
         @app.get("/v1/usage", name="usage")
-        async def usage_ep(request: Request):
+        def usage_ep(request: Request):
             """The calling key's own month-to-date counts (never another
             key's); unmetered identities honestly report {"metered":
-            false}."""
+            false}.
+
+            Plain ``def`` (audit B5): FastAPI threadpools sync handlers, so
+            the store's lock-held sqlite read runs off the event loop —
+            the same law ``_core`` applies to every inference handler."""
             ident = request.scope.get("mivia.identity") or {}
             if ident.get("kind") != "key":
                 return JSONResponse({"metered": False})
@@ -1332,7 +1346,12 @@ def create_app(token: str | None = None, allowed_hosts: list[str] | None = None,
         @app.post("/v1/admin/keys", name="admin_keys")
         async def admin_keys_ep(request: Request):
             """Key administration: create (plaintext shown ONCE) / list /
-            revoke — admin-key guarded (403 for any other identity)."""
+            revoke — admin-key guarded (403 for any other identity).
+
+            The body read must stay async (the bounded stream law), so the
+            handler cannot be a plain ``def`` like usage_ep; instead every
+            store call — the lock-held sqlite transaction — is pushed to
+            the worker threadpool (audit B5)."""
             ident = request.scope.get("mivia.identity") or {}
             if ident.get("kind") != "admin":
                 return JSONResponse({"error": "admin key required"},
@@ -1350,18 +1369,21 @@ def create_app(token: str | None = None, allowed_hosts: list[str] | None = None,
                         or isinstance(override, bool)):
                     return _error(422, "field 'quota_override' must be an "
                                        "integer or null")
-                made = metering_store.create_key(quota_override=override)
+                made = await run_in_threadpool(
+                    metering_store.create_key, quota_override=override)
                 return JSONResponse({
                     "key_id": made["key_id"], "key": made["key"],
                     "created_at": made["created_at"],
                     "quota_override": made["quota_override"]})
             if action == "list":
-                return JSONResponse({"keys": metering_store.list_keys()})
+                keys = await run_in_threadpool(metering_store.list_keys)
+                return JSONResponse({"keys": keys})
             if action == "revoke":
                 key_id = payload.get("key_id")
                 if not isinstance(key_id, str) or not key_id:
                     return _error(422, "field 'key_id' is required")
-                res = metering_store.revoke_key(key_id)
+                res = await run_in_threadpool(
+                    metering_store.revoke_key, key_id)
                 if res is None:
                     return _error(404, f"unknown key_id {key_id!r}")
                 return JSONResponse(res)
@@ -1456,8 +1478,10 @@ def _rss_mb() -> float:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m mivia_small_json.api",
-        description=("mivia-small-json serving API: REST quartet + MCP "
-                     "(streamable HTTP) with bearer auth."),
+        description=("mivia-small-json serving API: POST /v1 inference "
+                     "routes (route, extract, guard, grade, select, "
+                     "repair, structure) + MCP (streamable HTTP) with "
+                     "bearer auth."),
     )
     parser.add_argument("--host", default="127.0.0.1",
                         help="bind address (use 0.0.0.0 in Docker)")
@@ -1475,6 +1499,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    import sys
-
     sys.exit(main())

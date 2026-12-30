@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Cumulative-threshold ordinal severity head.
 
-Ticket 12 of result-quality-improvement The shipped grade
+Ticket 12 of docs/specs/result-quality-improvement/spec.md. The shipped grade
 artifact scores a text against each ordered anchor with an independent sigmoid;
 those sigmoids saturate near 0/1 and the residual error is adjacent-tier
 boundary mass. A cumulative-threshold head instead learns a single latent

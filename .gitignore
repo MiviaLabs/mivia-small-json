@@ -98,5 +98,9 @@ data/metering.sqlite3-shm
 # data/real/zero-shot-select-r2/
 data/incoming/external/nli/raw/
 
+# Local agent tooling state (a tracked copy once carried a personal
+# absolute path — audit A19, 2026-12-22).
+.video_agent/
+
 # bench/eval scripts write dated instruments here at runtime; not repo content
 reports/

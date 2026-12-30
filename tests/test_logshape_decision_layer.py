@@ -18,17 +18,20 @@ from __future__ import annotations
 
 import pytest
 
+from _helpers import shipped_encoder
 from mivia_small_json import bootstrap, pipeline, registry
-from mivia_small_json.encoder import load_encoder
 
 pytestmark = pytest.mark.skipif(
-    load_encoder() is None, reason="shipped ONNX encoder absent (rules-only checkout)"
+    shipped_encoder() is None, reason="shipped ONNX encoder absent (rules-only checkout)"
 )
 
 
 def _route_type(text: str) -> tuple[str, str]:
-    bootstrap.register_example_schemas()
-    router = pipeline.load_active_router()
+    # The schema boot load_active_router performed on every call, run
+    # inside the calling test so the autouse hermetic registry still
+    # rolls it back; the encoder itself comes from the process-wide memo.
+    bootstrap.register_all_schemas()
+    router = shipped_encoder()
     obj, meta = pipeline.classify(text, router)
     return obj["type"], meta["routed_by"]
 

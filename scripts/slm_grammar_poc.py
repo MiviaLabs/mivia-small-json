@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SLM grammar tool-call PoC — registered arm ``slm-grammar-toolcall``.
 
-Spec: slm-grammar-toolcall (registered 2026-10-10,
+Spec: docs/specs/slm-grammar-toolcall/spec.md (registered 2026-10-10,
 BEFORE any measurement; bars G1-G6 frozen there). This is the registered
 fallback of the falsified unified-span spike (commits 47fcbe2, f97fcc4).
 
@@ -39,8 +39,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys_path = str(ROOT / "src")
+sys_scripts = str(Path(__file__).resolve().parent)  # scripts/ helpers (_common)
 if sys_path not in __import__("sys").path:
     __import__("sys").path.insert(0, sys_path)
+if sys_scripts not in __import__("sys").path:
+    __import__("sys").path.insert(0, sys_scripts)
+
+from mivia_small_json.integrity import sha256_file  # noqa: E402
+from _common import read_jsonl as _rows  # noqa: E402
 
 from mivia_small_json.tool_match import parse_catalogue_raw  # noqa: E402
 
@@ -246,13 +252,6 @@ def _value_eq(emitted, gold, prop: dict) -> bool:
 
 # --- model handle -------------------------------------------------------------
 
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
 
 def sha256_text_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -354,7 +353,7 @@ def _common_meta(model_path: Path, corpora: dict[str, Path]) -> dict:
     import llama_cpp
     return {
         "arm": "slm-grammar-toolcall",
-        "spec": "slm-grammar-toolcall",
+        "spec": "docs/specs/slm-grammar-toolcall/spec.md",
         "model_repo": MODEL_REPO,
         "model_file": MODEL_FILE,
         "model_sha256": sha256_file(model_path),
@@ -370,11 +369,6 @@ def _common_meta(model_path: Path, corpora: dict[str, Path]) -> dict:
         "corpora": {k: {"path": str(v), "sha256": sha256_text_file(v)}
                     for k, v in corpora.items()},
     }
-
-
-def _rows(path: Path) -> list[dict]:
-    return [json.loads(line) for line in
-            path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def run_calls(model_path: Path) -> dict:
