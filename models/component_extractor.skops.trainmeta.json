@@ -1,6 +1,6 @@
 {
   "artifact": "component_extractor.skops",
-  "artifact_sha256": "73aaa73ed0c9ba3de68c0260184422702bec140bb658366e0aa580ef082e0bf1",
+  "artifact_sha256": "f7187ddf395b32156f6150f2a87fc3efce1d9c332f339871ee852ba0fdfa097d",
   "shipped_train_systems": [
     "Android",
     "BGL",
@@ -17,6 +17,7 @@
     "Thunderbird",
     "Windows",
     "Zookeeper",
+    "comp_synth",
     "logcat_real"
   ],
   "generalization": {
@@ -34,6 +35,7 @@
       "Spark",
       "Thunderbird",
       "Zookeeper",
+      "comp_synth",
       "logcat_real"
     ],
     "held_out_systems": [
@@ -41,6 +43,6 @@
       "Proxifier",
       "Windows"
     ],
-    "accuracy": 0.9901666666666666
+    "accuracy": 0.863
   }
 }

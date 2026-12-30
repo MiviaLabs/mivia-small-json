@@ -1,6 +1,6 @@
 {
   "artifact": "level_extractor.skops",
-  "artifact_sha256": "65b2b9472049857c8031f58598861f1d4b0882799bc0ae60f083b97f102228c6",
+  "artifact_sha256": "66316c729e434f6f658030f6e6566c7653b26e34214e76ef1012e5dfc8f767f0",
   "shipped_train_systems": [
     "Android",
     "Apache",
@@ -19,7 +19,8 @@
     "Windows",
     "Zookeeper",
     "format_augmented",
-    "logcat_real"
+    "logcat_real",
+    "syslog_notice_synth"
   ],
   "generalization": {
     "model": "train-only-probe",
@@ -37,7 +38,8 @@
       "Thunderbird",
       "Zookeeper",
       "format_augmented",
-      "logcat_real"
+      "logcat_real",
+      "syslog_notice_synth"
     ],
     "held_out_systems": [
       "Apache",
@@ -45,7 +47,7 @@
       "Proxifier",
       "Windows"
     ],
-    "accuracy": 0.6698333333333333,
-    "coverage": 0.6698333333333333
+    "accuracy": 0.9008333333333334,
+    "coverage": 0.9008333333333334
   }
 }

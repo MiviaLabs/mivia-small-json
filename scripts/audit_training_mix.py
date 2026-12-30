@@ -1301,6 +1301,204 @@ def audit_realworld_r1(stamp_path: Path = STAMP) -> int:
     return 0
 
 
+# --- router-round5-catalogue arm (docs/specs/router-round5-catalogue-prshape/spec.md) --------
+# Registered 2026-12-30 BEFORE any candidate measurement. The catalogue
+# register increment for the BFCL binding gate: C5 catalogue-shaped
+# tool_call rows (BFCL train splits, full catalogue render) extend EXTRA
+# v12 -> v13; AUX v6 is untouched, so the increment adds zero text rows.
+ARM_ROUTER_ROUND5 = "router-round5-catalogue"
+ROUND5_DIR = ROOT / "data/real/round5-catalogue"
+ROUND5_C5 = "catalogue-toolcall-v1.jsonl"
+ROUND5_C5_BAND = (1200, 2500)
+ROUND5_C5_CLASS = "tool_call"
+ROUND5_EXTRA = ROUND5_DIR / "extra-round5-v13.jsonl"
+ROUND5_V12 = ROOT / "data/real/realworld-r1/extra-realworld-r1.jsonl"
+ROUND5_AUX = ROOT / "data/real/realworld-r1/ood-aux-train-v6-realworld.jsonl"
+ROUND5_EVAL_FILES = {
+    "calls.jsonl": ROOT / "data/incoming/external/bfcl/calls.jsonl",
+    "guard-eval-v2.jsonl": ROOT / "data/incoming/external/bfcl/guard-eval-v2.jsonl",
+    "irrelevance_eval.jsonl": ROOT / "data/incoming/external/bfcl/irrelevance_eval.jsonl",
+}
+ROUND5_INCREMENT_TEXT_SHARE_MAX = 0.19
+
+
+def audit_router_round5(stamp_path: Path = STAMP) -> int:
+    """Audit + stamp the router round-5 catalogue corpus (rule 13: measures
+    the bytes on disk, never derives). Fail-closed: a failed audit leaves
+    a failed stamp so the trainer's arm+passed check blocks the GPU run."""
+    failures: list[str] = []
+    report: dict = {
+        "declaration": {
+            "registered": "2026-12-30 (docs/specs/"
+                          "router-round5-catalogue-prshape/spec.md; BEFORE "
+                          "any candidate measurement)",
+            "sources": {ROUND5_C5: list(ROUND5_C5_BAND)},
+            "labels": {ROUND5_C5: ROUND5_C5_CLASS},
+            "increment_text_share_max": ROUND5_INCREMENT_TEXT_SHARE_MAX,
+            "templates": 0,
+        },
+        "composition": {}, "lineage": {}, "dupes": {}, "disjointness": {},
+        "provenance": {}}
+    extra_sha: dict[str, str] = {}
+
+    # --- 1. C5 source file: bands, labels, sidecar -------------------------
+    c5_path = ROUND5_DIR / ROUND5_C5
+    c5_rows: list[dict] = []
+    if not c5_path.is_file():
+        failures.append(f"corpus: declared source missing: {ROUND5_C5}")
+    else:
+        c5_rows = corpus_rows(c5_path)
+        sha = hashlib.sha256(c5_path.read_bytes()).hexdigest()
+        extra_sha[_rel(c5_path)] = sha
+        report["composition"][ROUND5_C5] = len(c5_rows)
+        if not (ROUND5_C5_BAND[0] <= len(c5_rows) <= ROUND5_C5_BAND[1]):
+            failures.append(f"composition: {ROUND5_C5} has {len(c5_rows)} "
+                            f"rows, declared band {list(ROUND5_C5_BAND)}")
+        bad = [r for r in c5_rows if r.get("category") != ROUND5_C5_CLASS]
+        if bad:
+            failures.append(f"composition: {len(bad)} C5 rows whose "
+                            f"category != {ROUND5_C5_CLASS}")
+        bad_keys = [r for r in c5_rows
+                    if not (r.get("text") and r.get("category"))]
+        if bad_keys:
+            failures.append(f"composition: {len(bad_keys)} C5 rows missing "
+                            "text/category")
+        sidecar = c5_path.parent / (c5_path.name + ".sha256")
+        if not sidecar.is_file() or sidecar.read_text().strip() != sha:
+            failures.append("corpus: sha256 sidecar missing/drift for "
+                            f"{ROUND5_C5}")
+
+    # --- 2. lineage: v13 == frozen v12 bytes ++ C5; AUX v6 pinned -------
+    if not ROUND5_AUX.is_file():
+        failures.append(f"lineage: AUX v6 missing: {ROUND5_AUX}")
+    else:
+        aux_rows = corpus_rows(ROUND5_AUX)
+        extra_sha[_rel(ROUND5_AUX)] = hashlib.sha256(
+            ROUND5_AUX.read_bytes()).hexdigest()
+        report["lineage"]["aux_v6_rows"] = len(aux_rows)
+    if not ROUND5_V12.is_file():
+        failures.append(f"lineage: frozen v12 base missing: {ROUND5_V12}")
+        v12_rows: list[dict] = []
+    else:
+        v12_rows = corpus_rows(ROUND5_V12)
+    if not ROUND5_EXTRA.is_file():
+        failures.append(f"lineage: assembled v13 missing: {ROUND5_EXTRA}")
+    else:
+        v13_bytes = ROUND5_EXTRA.read_bytes()
+        sha = hashlib.sha256(v13_bytes).hexdigest()
+        extra_sha[_rel(ROUND5_EXTRA)] = sha
+        sidecar = ROUND5_EXTRA.parent / (ROUND5_EXTRA.name + ".sha256")
+        if not sidecar.is_file() or sidecar.read_text().strip() != sha:
+            failures.append("lineage: sha256 sidecar missing/drift for "
+                            "extra-round5-v13.jsonl")
+        v13_rows = corpus_rows(ROUND5_EXTRA)
+        report["lineage"]["v12_rows"] = len(v12_rows)
+        report["lineage"]["v13_rows"] = len(v13_rows)
+        report["lineage"]["c5_rows"] = len(c5_rows)
+        if v12_rows and v13_rows[:len(v12_rows)] != v12_rows:
+            failures.append("lineage: v13 does not start with the frozen "
+                            "v12 rows in order")
+        if v12_rows and len(v13_rows) != len(v12_rows) + len(c5_rows):
+            failures.append(f"lineage: v13 has {len(v13_rows)} rows, "
+                            f"v12 {len(v12_rows)} + C5 {len(c5_rows)} = "
+                            f"{len(v12_rows) + len(c5_rows)}")
+        if v12_rows and v13_bytes[:len(ROUND5_V12.read_bytes())] != \
+                ROUND5_V12.read_bytes():
+            failures.append("lineage: v13 byte-prefix != v12 bytes")
+
+    # --- 3. increment text share + dedupe -----------------------------------
+    n_text = sum(1 for r in c5_rows if r.get("category") == "text")
+    report["composition"]["increment_text_rows"] = n_text
+    if n_text:
+        failures.append(f"balance: {n_text} increment rows labeled text; "
+                        "this round adds zero text by declaration")
+    c5_norms = [norm(r.get("text") or "") for r in c5_rows]
+    dupes = len(c5_norms) - len(set(c5_norms))
+    rate = dupes / max(1, len(c5_norms))
+    report["dupes"]["within_c5"] = {"n": dupes, "rate": round(rate, 4)}
+    if rate > DUPE_RATE_MAX:
+        failures.append(f"dupes: {dupes} normalized duplicates within C5 "
+                        f"(rate {rate:.4f})")
+    if v12_rows:
+        v12_norms = {norm(r.get("text") or "") for r in v12_rows}
+        cross = sum(1 for t in set(c5_norms) if t and t in v12_norms)
+        report["dupes"]["c5_vs_v12"] = cross
+        if cross > 0.01 * max(1, len(set(c5_norms))):
+            failures.append(f"dupes: {cross} C5 rows duplicate v12 rows "
+                            "(hidden weight)")
+
+    # --- 4. eval-window exclusion, re-verified independently -----------------
+    # Whole-text surfaces (frozen eval files) plus the request-level window
+    # the builder replicates (calls 183 + guard-eval-v2 + irrelevance),
+    # re-implemented by the gate's own eval_request_norms — never the
+    # builder's verified-by-construction claim.
+    blocked = eval_norms(full=True) | eval_request_norms(ROUND5_EVAL_FILES)
+    # C5 texts are composite catalogues: check whole texts AND bare
+    # requests (parsed out of the catalogue shape).
+    from mivia_small_json.tool_match import parse_catalogue_raw
+    c5_checks: set[str] = set()
+    for r in c5_rows:
+        text = r.get("text") or ""
+        if text:
+            c5_checks.add(norm(text))
+        try:
+            _tools, request = parse_catalogue_raw(text)
+        except Exception:
+            request = ""
+        if request:
+            c5_checks.add(norm(request))
+    hits = sum(1 for t in c5_checks if t and t in blocked)
+    report["disjointness"]["blocked_norms"] = len(blocked)
+    report["disjointness"]["hits"] = hits
+    if hits:
+        failures.append(f"disjointness: {hits} C5 norms overlap the eval "
+                        "windows / frozen eval surfaces")
+
+    # cross-source weight: C5 rows already inside the existing mix
+    try:
+        from mivia_small_json import model as _model
+
+        bx, _by = _model.training_mix(seed=42)
+        base_norms = {norm(t) for t in bx}
+        in_base = sum(1 for t in set(c5_norms) if t in base_norms)
+        report["disjointness"]["rows_in_base_mix"] = in_base
+        if in_base > 0.01 * max(1, len(set(c5_norms))):
+            failures.append(f"cross-source overlap: {in_base} C5 rows "
+                            "are duplicates of the existing training mix "
+                            "(hidden weight)")
+    except Exception as exc:  # pragma: no cover - best-effort measurement
+        report["disjointness"]["base_measure_error"] = repr(exc)
+
+    # --- 5. provenance ------------------------------------------------------
+    for prov_dir, names in ((ROUND5_DIR, (ROUND5_C5,
+                                          ROUND5_EXTRA.name)),
+                            (ROOT / "data/incoming/bfcl-train", ())):
+        prov = prov_dir / "PROVENANCE.md"
+        if not prov.is_file():
+            failures.append(f"provenance: no PROVENANCE.md in {prov_dir}")
+            continue
+        prov_text = prov.read_text(encoding="utf-8", errors="replace")
+        for name in names:
+            if name not in prov_text and Path(name).stem not in prov_text:
+                failures.append(f"provenance: no entry for {name}")
+
+    # --- verdict -------------------------------------------------------------
+    passed = not failures
+    stamp = {"passed": passed, "arm": ARM_ROUTER_ROUND5, "report": report,
+             "failures": failures, "extra_sha256": extra_sha}
+    stamp_path.parent.mkdir(parents=True, exist_ok=True)
+    stamp_path.write_text(json.dumps(stamp, indent=1))
+    if failures:
+        for f in failures:
+            print(f"GATE FAIL: {f}", file=sys.stderr)
+        print(json.dumps(report, indent=1))
+        print(f"arm stamp (passed=false) written -> {stamp_path}")
+        return 2
+    print(json.dumps(report, indent=1))
+    print(f"GATE PASS -> {stamp_path}")
+    return 0
+
+
 # --- zero-shot-select-r1 arm (docs/specs/zero-shot-select-r1/spec.md) --------
 # Registered 2026-10-11 BEFORE any candidate measurement. The rank/select
 # surface's first entailment-shaped, label-set-diverse corpus: S1 listwise
@@ -2157,6 +2355,7 @@ def main(argv: list[str] | None = None) -> int:
         description="pre-training data audit gate (arm-aware)")
     ap.add_argument("--arm", choices=(ARM_CHATOOD, ARM_STRINGPARAM,
                                       ARM_UNIFIED_SPAN, ARM_REALWORLD_R1,
+                                      ARM_ROUTER_ROUND5,
                                       ARM_ZS_SELECT_R1, ARM_ZS_SELECT_R2,
                                       ARM_ZS_SELECT_R3, ARM_ZS_SELECT_R4),
                     default=ARM_CHATOOD,
@@ -2169,6 +2368,8 @@ def main(argv: list[str] | None = None) -> int:
         return audit_unified_span()
     if args.arm == ARM_REALWORLD_R1:
         return audit_realworld_r1()
+    if args.arm == ARM_ROUTER_ROUND5:
+        return audit_router_round5()
     if args.arm == ARM_ZS_SELECT_R1:
         return audit_zs_select_r1()
     if args.arm == ARM_ZS_SELECT_R2:

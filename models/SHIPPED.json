@@ -2,11 +2,11 @@
   "artifacts": {
     "component_extractor.skops": {
       "bytes": 2117052,
-      "sha256": "73aaa73ed0c9ba3de68c0260184422702bec140bb658366e0aa580ef082e0bf1"
+      "sha256": "f7187ddf395b32156f6150f2a87fc3efce1d9c332f339871ee852ba0fdfa097d"
     },
     "implicit_severity.skops": {
       "bytes": 3165772,
-      "sha256": "4a45fa14765488c3a948bcf57b49f88cd481bc5907e1a5e8ae03e107f1a7c1b2"
+      "sha256": "09619a06ec10ddb6337fc9136bc7380d229267080451675dbacc5b7278b2a0f5"
     },
     "intent-rank-int8.onnx": {
       "bytes": 23014538,
@@ -34,7 +34,7 @@
     },
     "level_extractor.skops": {
       "bytes": 2117052,
-      "sha256": "65b2b9472049857c8031f58598861f1d4b0882799bc0ae60f083b97f102228c6"
+      "sha256": "66316c729e434f6f658030f6e6566c7653b26e34214e76ef1012e5dfc8f767f0"
     },
     "prose-title-extractor.skops": {
       "bytes": 2117052,

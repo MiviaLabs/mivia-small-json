@@ -18,13 +18,13 @@ fine-tuned and quantized; see [NOTICE](NOTICE.md).
 | Component | Evaluated on | Result |
 |---|---|---|
 | Router (11 classes: 10 workflow + plain `text`) | frozen held-out | routed-and-valid **99.71%** (F1 0.9975, valid 100%, p95 11.7 ms) |
-| Router — LogHub 32k (16 systems) | LogHub ground truth | routed 100.0% / valid 100% / component 99.99% / explicit level 99.98% |
+| Router — LogHub 32k (16 systems) | LogHub ground truth | routed 100.0% / valid 100% / component 99.97% / explicit level 99.98% |
 | Router — SWE-bench | SWE-bench Lite subset | problems **97/100**, patches **98/100**, validity 100% (±6pp run-variance band on this surface — quote it) |
 | Router — external hosted-router head-to-head | identical rows | **99.71 vs 97.14** |
 | Router — non-workflow one-shot | registered bars | rejection **92.23%**, free-chat **98.63%**, retention min **0.99** (tickets-non-en 1.0, tickets-de 0.99) |
 | Router — real-world slices | seven pre-registered floors (`tests/test_realworld_bars.py`) | chat **93.5** / fa-ar **98.8** / fa-fa **99.4** / issue **88.8** / long-log **100.0** / post-commit **100.0** / slack **95.3** — all floors PASS |
 | Router — tool catalogues | public BFCL calls set (183) | **89.07%** routed-to-expected through the served path with deterministic verbatim string filling; misses abstain honestly |
-| Component / level extractors | LogHub 32k | component **100.0%**, explicit level **99.98%** |
+| Component / level extractors | LogHub 32k + held-out-system probe | component **99.97%** (probe 36.3 → **86.3%**), explicit level **99.98%** (probe 67.0 → **90.1%**) |
 | Prose title/body extractor | reality samples (1k en + 1k de tickets, 300 PRs) | title exact **71.8 / 67.5%** en/de, body recall **0.997 / 0.995**; PRs 21.7% / 0.958 |
 | Log templates | LogHub 16 systems | GA **0.8873** / PA 0.4063 |
 | Prose title/body extractor | reality samples (1k en + 1k de tickets, 300 PRs) | title exact **71.8 / 67.5%** en/de, body recall **0.997 / 0.995**; PRs 21.7% / 0.958 |

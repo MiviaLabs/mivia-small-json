@@ -43,11 +43,13 @@ LOGHUB = os.path.join(ROOT, "data", "incoming", "loghub-upstream")
 INCOMING = os.path.join(ROOT, "data", "incoming")
 
 # Measured generalization floor for the train-only probe on the held-out
-# systems. The previous 95% bar was read off the all-data model's score on the
-# systems it trained on, i.e. a self-report; the honest probe measures 67.0%,
-# dragged down by Apache (0.9%) whose level vocabulary ("notice") is unseen in
-# training. Re-baselined 2026-10-06 to the measured value.
-LEVEL_HELD_OUT_BAR = 0.65
+# systems. The 2026-10-06 bar (0.65) was set when the honest probe measured
+# 67.0%, dragged down by Apache (0.9%) whose level vocabulary ("notice")
+# was unseen in training. 2026-12-30: 400 synthetic syslog NOTICE rows
+# (train-only, disjoint source) + a wrap= delimiter-pair feature moved the
+# probe to 90.1% (Apache 70.2%, Hadoop/Windows 100%). Re-baselined to the
+# measured value; Apache's real notice lines stay test-only.
+LEVEL_HELD_OUT_BAR = 0.90
 
 
 def held_out_split(name):
@@ -113,6 +115,29 @@ def load_examples():
                     gold = ti
                     break
             train.append(("logcat_real", raw, tokens, gold))
+
+    # Add synthetic syslog NOTICE rows strictly to train (2026-12-30:
+    # Apache is the only LogHub system carrying NOTICE and Apache is
+    # held out, so real notice rows cannot join train without contaminating
+    # the probe. These 400 synthetic rows (bracket/colon/bare/upper/mixed
+    # syslog shapes, seed 20261230) teach the notice vocabulary from a
+    # disjoint source; the probe still measures generalization to Apache's
+    # REAL notice lines, which remain test-only.)
+    notice_file = os.path.join(INCOMING, "syslog-notice-train.jsonl")
+    if os.path.isfile(notice_file):
+        for line in open(notice_file, encoding="utf-8"):
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            raw = rec["raw"]
+            gt = canon(rec["level"])
+            tokens = tokenize(raw)
+            gold = None
+            for ti, (tok, _pos) in enumerate(tokens):
+                if canon(tok) == gt:
+                    gold = ti
+                    break
+            train.append(("syslog_notice_synth", raw, tokens, gold))
 
     # Add augmented formats strictly to train
     aug_file = os.path.join(INCOMING, "log-format-augmented.jsonl")
