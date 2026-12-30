@@ -44,9 +44,7 @@ def apply_cpu_thread_budget(opts):
 def session_options():
     """Fresh ``SessionOptions`` for a CPU ONNX artifact.
 
-    Matches the ORT defaults unless the arena gate is set, so callers that
-    need thread budgets set them on the returned object themselves (see
-    ``tool_match._cpu_session``).
+    Matches the ORT defaults unless the arena gate is set.
     """
     import onnxruntime as ort
 
@@ -54,3 +52,14 @@ def session_options():
     if disable_cpu_mem_arena():
         opts.enable_cpu_mem_arena = False
     return opts
+
+
+def cpu_session(path, *, disable_arena: bool = False):
+    """Open a verified model with the shared CPU thread and arena settings."""
+    import onnxruntime as ort
+
+    opts = apply_cpu_thread_budget(session_options())
+    if disable_arena:
+        opts.enable_cpu_mem_arena = False
+    return ort.InferenceSession(
+        str(path), sess_options=opts, providers=["CPUExecutionProvider"])

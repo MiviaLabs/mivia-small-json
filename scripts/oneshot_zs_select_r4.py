@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""zero-shot-select r4 ONE-SHOT bar matrix (zero-shot-select-r4/
+"""zero-shot-select r4 ONE-SHOT bar matrix (docs/specs/zero-shot-select-r4/
 spec.md; bars IDENTICAL to r1/r2/r3 — NEVER retuned): candidate vs shipped
 on identical surfaces, both loaded by EXPLICIT PATH (no loader defaults).
 

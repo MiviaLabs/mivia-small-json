@@ -1,7 +1,7 @@
 # Copyright 2026 MiviaLabs LLC
 # SPDX-License-Identifier: Apache-2.0
 """Span-selection arg filling for one tool family: numeric tools, plus the
-learned string-scalar family (string-param-span-fill).
+learned string-scalar family (docs/specs/string-param-span-fill/spec.md).
 
 Fills a matched tool's required arguments with spans selected from the
 user request (selection, never generation), coerced to each slot's schema
@@ -144,7 +144,7 @@ def _slot_stype(tool: dict, slot: str) -> str:
 def family_for(tool: dict) -> str | None:
     """``"numeric"`` when every required parameter is numeric, else None.
 
-    The string-scalar family (string-param-span-fill):
+    The string-scalar family (docs/specs/string-param-span-fill/spec.md):
     when EVERY required parameter is declared ``string`` (enum-constrained
     strings included), the family is admitted UNCONDITIONALLY — the
     deterministic-only family admission (2026-10-10, owner-approved; see
@@ -354,15 +354,15 @@ def fill_arguments(
     family = family_for(tool)
     if family == "string":
         return _fill_string_family(tool, request)
-    return _fill_numeric(tool, request)
+    return _fill_numeric(tool, request, family)
 
 
 def _fill_numeric(
-    tool: dict, request: str
+    tool: dict, request: str, family: str | None = "numeric"
 ) -> tuple[dict | None, list[str]]:
     """The numeric family's deterministic ladder fill (verbatim move of the
     pre-arm ``fill_arguments`` body; bar B6 keeps it byte-identical)."""
-    if family_for(tool) != "numeric":
+    if family != "numeric":
         return None, []
     try:
         bare = _bare(tool)
@@ -395,10 +395,18 @@ def _fill_numeric(
         )
         own.sort(key=lambda c: -c[0])
         hit = False
+        # Recorded coercion verdicts keyed by span (B4): the
+        # FILLED-BUT-INVALID check below reads these instead of
+        # re-coercing, consulting the same taken-state at check time.
+        verdicts: dict[tuple[int, int], object] = {}
         for _, s, e, raw in own:
             if taken(s, e):
                 continue
-            val = coerce(raw, stype)
+            if (s, e) in verdicts:
+                val = verdicts[(s, e)]
+            else:
+                val = coerce(raw, stype)
+                verdicts[(s, e)] = val
             if val is None:
                 continue
             filled[slot] = val
@@ -414,7 +422,8 @@ def _fill_numeric(
             # NEIGHBOR slot's number into it (fee's 2 emitted as amount).
             # It stays unfilled -> missing -> the clarification path; a
             # later own mention that coerces still rescues the slot.
-            if any(not taken(s, e) and coerce(raw, stype) is None
+            if any(not taken(s, e) and (s, e) in verdicts
+                   and verdicts[(s, e)] is None
                    for _, s, e, raw in own):
                 continue
             windows = sorted(_window_spans(request, slot, numbers),
@@ -550,10 +559,18 @@ def _fill_string_family(
         )
         own.sort(key=lambda c: -c[0])
         hit = False
+        # Recorded coercion verdicts keyed by span (B4): the
+        # FILLED-BUT-INVALID check below reads these instead of
+        # re-coercing, consulting the same taken-state at check time.
+        verdicts: dict[tuple[int, int], object] = {}
         for _, s, e, raw in own:
             if taken(s, e):
                 continue
-            val = _strict_string_coerce(raw, prop)
+            if (s, e) in verdicts:
+                val = verdicts[(s, e)]
+            else:
+                val = _strict_string_coerce(raw, prop)
+                verdicts[(s, e)] = val
             if val is None:
                 continue
             filled[slot] = val
@@ -561,7 +578,8 @@ def _fill_string_family(
             hit = True
             break
         if not hit and any(
-                not taken(s, e) and _strict_string_coerce(raw, prop) is None
+                not taken(s, e) and (s, e) in verdicts
+                and verdicts[(s, e)] is None
                 for _, s, e, raw in own):
             blocked.append(slot)
             continue
@@ -605,12 +623,13 @@ def arguments_json(filled: dict) -> str:
 
 # ---------------------------------------------------------------------------
 # Arm: learned value-span extraction for string-scalar parameters
-# (string-param-span-fill). The numeric family above
+# (docs/specs/string-param-span-fill/spec.md). The numeric family above
 # stays authoritative for numeric tools. The round-1 hashed-feature pair
-# scorer was TRAINED (scripts/train_spanfill.py) and measured FAIL on its
-# frozen reserve; its decode scaffolding (sidecar-refusing loader,
-# meta-bound floors, greedy span decode, strict coercion) is this arm's
-# decode path and stays INERT without a promoted artifact:
+# scorer was TRAINED (scripts/train_spanfill.py), measured FAIL on its
+# frozen reserve, and its loader/features were deleted (no lineage ever
+# promoted those bytes); this arm's decode scaffolding (sidecar-refusing
+# ONNX loader, meta-bound floors, greedy span decode, strict coercion)
+# stays INERT without a promoted artifact:
 # load_spanfill_extractor() returns None and learned_fill() returns
 # (None, []), so serving is byte-identical to the pre-arm bytes (bar B6).
 # ---------------------------------------------------------------------------
@@ -619,7 +638,7 @@ _SPANFILL_TOKEN_RE = re.compile(r"\w+")
 _SPANFILL_EMIT_FLOOR = 0.6
 _SPANFILL_EXTEND_FLOOR = 0.15
 # Per-slot top-K candidate seeds in the decode (INCREMENT 3, registered
-# 2026-10-10, string-param-span-fill): how many
+# 2026-10-10, docs/specs/string-param-span-fill/spec.md): how many
 # second choices a colliding slot may fall back to. K = 3 covers the
 # measured greedy-argmax collision texture (the loser's correct value is
 # its 1st or 2nd candidate in every dumped case, .scratch/incr2/
@@ -653,59 +672,54 @@ def _spanfill_lock():
     return _SPANFILL_LOCK
 
 
+_SPANFILL_ONCE = None
+
+
+def _spanfill_once():
+    """The shared one-shot gate for the span-fill scorer (audit A3).
+
+    Created lazily so importing this module stays light (the helper lives
+    in ``tool_match`` beside the sibling singletons). The module globals
+    ``_SPANFILL_CLF``/``_SPANFILL_LOADED`` stay the stored state, so the
+    test save/restore pattern (``_SPANFILL_CLF, _SPANFILL_LOADED = ...``)
+    still forces a rebuild; even a duplicate wrapper would share the
+    ``_spanfill_lock()`` mutex, so the one-shot guarantee cannot split.
+    """
+    global _SPANFILL_ONCE
+    if _SPANFILL_ONCE is None:
+        from .tool_match import _Once
+
+        _SPANFILL_ONCE = _Once(_spanfill_lock())
+    return _SPANFILL_ONCE
+
+
 def load_spanfill_extractor():
     """The trained pair scorer, or None (sidecar-verified, never raises).
 
-    Two artifact lineages, tried in order:
-    1. THIS arm (string-param-span-fill): the int8 ONNX
-       span-pair scorer ``models/spanfill-extractor-int8.onnx`` with its
-       sha256 sidecar, tokenizer sidecar and decode-meta trainmeta — the
-       meta-bound decode floors travel with the artifact (the
-       register-gate-meta pattern), and the meta's ``artifact_sha256`` must
-       name the exact bytes loaded (rule 10: instruments/artifacts name
-       their bytes).
-    2. The round-1 legacy skops pair classifier (``spanfill-value``),
-       which was demoted and never promoted — kept so a legacy promotion
-       path still loads honestly.
+    This arm (docs/specs/string-param-span-fill/spec.md): the int8 ONNX
+    span-pair scorer ``models/spanfill-extractor-int8.onnx`` with its
+    sha256 sidecar, tokenizer sidecar and decode-meta trainmeta — the
+    meta-bound decode floors travel with the artifact (the
+    register-gate-meta pattern), and the meta's ``artifact_sha256`` must
+    name the exact bytes loaded (rule 10: instruments/artifacts name
+    their bytes). The round-1 legacy skops lineage (``spanfill-value``)
+    was demoted without a promotion and its loader is deleted.
 
     A negative load is cached for the process (same trade as the guard):
     with NO artifact the serving path is byte-identical to the pre-arm
     bytes (bar B6)."""
     global _SPANFILL_CLF, _SPANFILL_LOADED
-    if not _SPANFILL_LOADED:
-        with _spanfill_lock():
-            if not _SPANFILL_LOADED:
-                _SPANFILL_LOADED = True
-                clf = _load_encoder_extractor()
-                if clf is None:
-                    clf = _load_skops_extractor()
-                _SPANFILL_CLF = clf
+
+    def _build():
+        global _SPANFILL_CLF, _SPANFILL_LOADED
+        _SPANFILL_CLF = _load_encoder_extractor()
+        # Flag LAST (sibling-singleton order, audit A3): a concurrent
+        # reader checks the flag outside the lock and must never observe
+        # loaded=True with _SPANFILL_CLF still unset.
+        _SPANFILL_LOADED = True
+
+    _spanfill_once().run(lambda: _SPANFILL_LOADED, _build)
     return _SPANFILL_CLF
-
-
-def _load_skops_extractor():
-    """The round-1 legacy skops loader (staged verbatim; never raises)."""
-    try:
-        import json
-        from pathlib import Path
-
-        from .extract_learned import _load_skops_verified
-
-        root = Path(__file__).resolve().parents[2]
-        artifact = root / "models" / "spanfill-extractor.skops"
-        clf = _load_skops_verified(artifact,
-                                   "spanfill extractor")
-        if clf is not None:
-            meta = json.loads(
-                (root / "models"
-                 / "spanfill-extractor-trainmeta.json")
-                .read_text())
-            configure_spanfill_floors(meta["emit_floor"],
-                                      meta["extend_floor"])
-            return clf
-    except Exception:
-        pass
-    return None
 
 
 def _load_encoder_extractor():
@@ -745,16 +759,12 @@ def _load_encoder_extractor():
             # floors/bytes mismatch refuses the load rather than serving
             # an untuned operating point.
             return None
-        import importlib
+        from tokenizers import Tokenizer
 
-        ort = importlib.import_module("onnxruntime")  # stdlib-only module
-        from tokenizers import Tokenizer  # lazy: only when bytes exist
+        from .ort_runtime import cpu_session
 
-        so = ort.SessionOptions()
-        so.enable_cpu_mem_arena = False
-        so.intra_op_num_threads = 2
-        sess = ort.InferenceSession(
-            str(artifact), so, providers=["CPUExecutionProvider"])
+        # Span scoring always releases its burst allocations.
+        sess = cpu_session(artifact, disable_arena=True)
         tok = Tokenizer.from_file(str(tokenizer))
         scorer = _EncoderPairScorer(
             sess, tok,
@@ -883,55 +893,6 @@ class _EncoderPairScorer:
         return out
 
 
-def _pair_features(tokens: list[str], idx: int, param: str, prop: dict):
-    """Token x parameter features — MUST mirror the trainer exactly
-    (scripts/train_spanfill.py:pair_features)."""
-    t = tokens[idx]
-    low = t.lower()
-    n = len(tokens)
-    name_low = param.lower()
-    desc = str(prop.get("description", "")).lower()
-    enum = [str(v).lower() for v in prop.get("enum", [])]
-    sh = "".join("X" if c.isupper() else "x" if c.islower()
-                 else "d" if c.isdigit() else c for c in t)[:8]
-    feats = {
-        "tok=" + low,
-        "shape=" + sh,
-        f"len={min(len(t), 12)}",
-        "posbucket=" + str(idx * 10 // max(n, 1)),
-        "param=" + name_low,
-        "ptype=" + str(prop.get("type", "string")),
-    }
-    if prop.get("enum"):
-        feats.add("has_enum")
-        if low in enum:
-            feats.add("tok_in_enum")
-    if low == name_low or name_low.endswith(low) or low.endswith(name_low):
-        feats.add("tok_matches_param_name")
-    for dtok in re.findall(r"\w+", desc)[:10]:
-        if dtok == low:
-            feats.add("tok_in_param_desc")
-            break
-    if any(low == e for e in enum):
-        feats.add("tok_equals_enum_value")
-    if any(c.isdigit() for c in t) and prop.get("type") in ("integer", "number"):
-        feats.add("digit_for_numeric_param")
-    if t[:1].isupper() and prop.get("type") == "string":
-        feats.add("capital_for_string_param")
-    for off, tag in ((1, "next"), (2, "next2"), (1, "prev"), (2, "prev2")):
-        j = idx + off if tag.startswith("next") else idx - off
-        if 0 <= j < n:
-            feats.add(f"{tag}=" + tokens[j].lower()[:16])
-    name_positions = [j for j, tk in enumerate(tokens)
-                      if tk.lower() == name_low]
-    if name_positions:
-        near = min(abs(idx - j) for j in name_positions)
-        feats.add(f"near_param_name={min(near, 5)}")
-    for i in range(len(low) - 2):
-        feats.add("c=" + low[i:i + 3])
-    return sorted(feats)
-
-
 def _wrap_strip(raw: str) -> str:
     """Wrap-strip of a captured string value: LEADING strip removes only
     quote characters (a leading dot is content — ``.env`` is a filename,
@@ -976,24 +937,19 @@ def _learned_coerce(raw: str, prop: dict):
 def _slot_token_probs(clf, request: str, tokens: list[str],
                       param: str, prop: dict) -> list[float] | None:
     """Per-request-token span probabilities for one parameter slot, from the
-    loaded extractor. The encoder-backed scorer (this arm's artifact) is
-    queried through ``pair_probs``; the legacy round-1 skops pair
-    classifier takes the staged hashed-feature path. Returns None for an
-    unsupported extractor shape (never raises)."""
+    loaded encoder-backed scorer (this arm's artifact), queried through
+    ``pair_probs``. Returns None for an unsupported extractor shape
+    (never raises)."""
     pair_probs = getattr(clf, "pair_probs", None)
-    if callable(pair_probs):
-        try:
-            probs = pair_probs(request, param, prop)
-            if probs is not None and len(probs) == len(tokens):
-                return [float(p) for p in probs]
-        except Exception:
-            return None
+    if not callable(pair_probs):
         return None
     try:
-        X = [_pair_features(tokens, i, param, prop) for i in range(len(tokens))]
-        return list(clf.predict_proba(X)[:, 1])
+        probs = pair_probs(request, param, prop)
+        if probs is not None and len(probs) == len(tokens):
+            return [float(p) for p in probs]
     except Exception:
         return None
+    return None
 
 
 def _glued(request: str, left, right) -> bool:

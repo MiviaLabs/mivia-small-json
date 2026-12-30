@@ -7,7 +7,7 @@ production router (`models/router-encoder-int8.onnx` via
 `pipeline.load_active_router`) with the same statistics — ECE, worst band,
 Brier — over `data/heldout/dev-reference.jsonl`, so the production path
 has a committed calibration record too (gap G4,
-reality-evals §2).
+docs/specs/reality-evals/spec.md §2).
 
 Mirrors the skops measurement's headline fields so the two artifacts are
 directly comparable. Read-only; writes

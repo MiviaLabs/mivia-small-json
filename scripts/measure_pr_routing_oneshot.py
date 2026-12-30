@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ONE-SHOT candidate measurement for Arm B (pr-routing-real).
+"""ONE-SHOT candidate measurement for Arm B (docs/specs/pr-routing-real).
 
 Loads an int8 ONNX router CANDIDATE from the gitignored staging dir
 (data/incoming/models/), measures it exactly once against the

@@ -24,13 +24,12 @@ SHIPPED_NON_BUILTIN = frozenset({
 })
 
 
-def test_load_active_router_boots_shipped_schema_world():
-    with registry.temporary_schemas():
-        registry._reset()  # conftest boots the 4-schema world; start clean
-        assert not SHIPPED_NON_BUILTIN & set(registry.active())
-        router = pipeline.load_active_router()
-        assert router is not None
-        assert SHIPPED_NON_BUILTIN <= set(registry.active())
+def test_load_active_router_boots_shipped_schema_world(empty_registry):
+    # conftest boots the 4-schema world; the fixture starts clean
+    assert not SHIPPED_NON_BUILTIN & set(registry.active())
+    router = pipeline.load_active_router()
+    assert router is not None
+    assert SHIPPED_NON_BUILTIN <= set(registry.active())
 
 
 def test_classify_emits_router_classes_end_to_end():
@@ -49,22 +48,18 @@ def test_classify_emits_router_classes_end_to_end():
         assert obj["type"] == expected, (meta["routed_by"], obj["type"])
 
 
-def test_register_shipped_schema_idempotent_and_rejects_unknown():
-    with registry.temporary_schemas():
-        registry._reset()
-        assert bootstrap.register_shipped_schema("diagnostic") is True
-        assert "diagnostic" in registry.active()
-        before = registry.active()
-        assert bootstrap.register_shipped_schema("diagnostic") is True
-        assert registry.active() == before
-        assert bootstrap.register_shipped_schema("no_such_schema") is False
+def test_register_shipped_schema_idempotent_and_rejects_unknown(empty_registry):
+    assert bootstrap.register_shipped_schema("diagnostic") is True
+    assert "diagnostic" in registry.active()
+    before = registry.active()
+    assert bootstrap.register_shipped_schema("diagnostic") is True
+    assert registry.active() == before
+    assert bootstrap.register_shipped_schema("no_such_schema") is False
 
 
-def test_register_shipped_schema_knows_text():
+def test_register_shipped_schema_knows_text(empty_registry):
     """The shipped `text` schema must have a registrar like every other
     shipped schema: a router `text` prediction in a world without `text`
     active would silently degrade to the rules fallback."""
-    with registry.temporary_schemas():
-        registry._reset()
-        assert bootstrap.register_shipped_schema("text") is True
-        assert "text" in registry.active()
+    assert bootstrap.register_shipped_schema("text") is True
+    assert "text" in registry.active()

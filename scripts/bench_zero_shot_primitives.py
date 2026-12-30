@@ -241,7 +241,7 @@ SEVERITY_ANCHORS_CUMULATIVE = [
 _LEVEL_TOKEN = None
 
 # 2c. Novel-register severity grade set: PRE-REGISTERED eval, frozen before
-# the register-expansion training run (grade-data-expansion).
+# the register-expansion training run (docs/specs/grade-data-expansion/spec.md).
 # 10 hand-written business/SRE-register lines per tier, no level tokens, no
 # LogHub phrasing, never used as training rows. Bar: >= 80% exact.
 NOVEL_REGISTER_TIERS = ["INFO", "WARNING", "ERROR", "CRITICAL"]

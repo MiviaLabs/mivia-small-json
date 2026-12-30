@@ -7,23 +7,9 @@ It ships only if it beats the rules baseline on stripped dev without
 regressing canonical dev in assist mode.
 """
 
-import importlib.util
-from pathlib import Path
+from _helpers import ROOT, load_script
 
-ROOT = Path(__file__).resolve().parents[1]
-
-
-def _load():
-    spec = importlib.util.spec_from_file_location(
-        "train_agent_step_status",
-        ROOT / "scripts" / "train_agent_step_status.py",
-    )
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-T = _load()
+T = load_script("train_agent_step_status")
 
 
 def test_strip_removes_canonical_markers_only():

@@ -1,6 +1,6 @@
 """Statistics helpers for honest small-sample evaluation.
 
-Ticket 04 of result-quality-improvement At n=40 a bare
+Ticket 04 of docs/specs/result-quality-improvement/spec.md. At n=40 a bare
 percentage hides a ~8-point standard error, and rows that share a template are
 not independent, so row-level intervals are too narrow. These helpers give
 Wilson intervals, cluster bootstrap intervals, and an exact McNemar test.

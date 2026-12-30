@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unified span extractor — PHASE-1 SPIKE trainer (arm ``unified-span-spike``).
 
-Registered arm: unified-span-extractor (registered
+Registered arm: docs/specs/unified-span-extractor/spec.md (registered
 2026-10-10 BEFORE any candidate measurement). Proves or falsifies that ONE
 GLiNER2-style unified span model (request + schema conditioning in, span
 boundaries for every required slot out, ONE forward pass) beats the shipped
@@ -46,7 +46,6 @@ Run under: flock /tmp/mivia_gpu.lock (house GPU convention).
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import re
@@ -59,13 +58,17 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # scripts/ helpers (_common)
+
+from mivia_small_json.integrity import sha256_file as sha256_of  # noqa: E402
+from _common import read_jsonl as _rows  # noqa: E402
 
 from mivia_small_json import span_fill as _sf  # noqa: E402  (coercion parity)
 from mivia_small_json.determinism import seed_everything  # noqa: E402
 
 # --- registered constants (the spec is the source of truth) -----------------
 ARM = "unified-span-spike"
-SPEC = "unified-span-extractor"
+SPEC = "docs/specs/unified-span-extractor/spec.md"
 AUDIT_STAMP = ROOT / ".scratch/audit-mix-stamp.json"
 OUT = ROOT / ".scratch/unified-span"
 FROZEN = {
@@ -111,19 +114,6 @@ def _glued_words(request: str, left, right) -> bool:
     CONTRACT, nothing is edited or imported-for-mutation in src/)."""
     gap = request[left[1]:right[0]]
     return bool(gap) and not any(ch.isspace() for ch in gap)
-
-
-def sha256_of(p: Path) -> str:
-    h = hashlib.sha256()
-    with p.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def _rows(path: Path) -> list[dict]:
-    return [json.loads(line) for line
-            in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def require_stamp() -> dict:
@@ -1345,7 +1335,7 @@ def hybrid_verdict(results: list[dict]) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser(
         description="unified-span-spike: phase-1 architecture spike "
-                    "(dev-only; see unified-span-extractor)")
+                    "(dev-only; see docs/specs/unified-span-extractor/spec.md)")
     ap.add_argument("--candidate", choices=("A", "B", "both"), default="both")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--eval-only", action="store_true",

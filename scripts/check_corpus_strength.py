@@ -119,10 +119,11 @@ def main() -> int:
 
 
 def _sha256(path: Path) -> str | None:
-    import hashlib
-
-    return hashlib.sha256(path.read_bytes()).hexdigest() \
-        if path.is_file() else None
+    """Streaming (audit A13/B10: never holds a whole corpus file in RAM)."""
+    if not path.is_file():
+        return None
+    from mivia_small_json.integrity import sha256_file
+    return sha256_file(path)
 
 
 if __name__ == "__main__":

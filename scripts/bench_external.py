@@ -4,7 +4,7 @@
 Trains a small hashed linear classifier on public intent corpora and
 reports macro F1, so this project's approach can be read against
 published baselines. These sets are comparison data only — never router
-training data (see code-review-expansion).
+training data (see docs/specs/code-review-expansion/spec.md).
 
 Usage::
 
@@ -15,12 +15,15 @@ Writes reports/benchmark-external.md.
 from __future__ import annotations
 
 import csv
-import json
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # scripts/ helpers (_common)
+
+from _common import read_jsonl  # noqa: E402
+
 EXTERNAL = ROOT / "data" / "incoming" / "external"
 REPORT = ROOT / "reports" / "benchmark-external.md"
 SEED = 42
@@ -33,8 +36,7 @@ def _read_csv(path: Path) -> tuple[list[str], list[str]]:
 
 
 def _read_jsonl(path: Path) -> tuple[list[str], list[str]]:
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8")
-            .splitlines() if line.strip()]
+    rows = read_jsonl(path)
     return [r["text"] for r in rows], [r["intent"] for r in rows]
 
 

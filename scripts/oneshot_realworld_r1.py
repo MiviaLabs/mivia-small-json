@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """realworld-slices r1 one-shot: candidate (mm12-realworld-r1-s42) vs shipped
-on the REGISTERED bars (realworld-slices-r1; never retuned).
+on the REGISTERED bars (docs/specs/realworld-slices-r1/spec.md; never retuned).
 
 Binding HOLD bars:
 - the seven pinned realworld slice floors (tests/test_realworld_bars.py
@@ -27,6 +27,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from realworld_bars_table import (  # noqa: E402
+    ACCEPT,
+    FRESH_POOLED_FLOOR,
+    IMPROVEMENT_BARS as LINEAGE_HOLDS,
+    PINNED_FLOORS,
+)
 
 CAND = ROOT / ("data/incoming/models/mm12-realworld-r1-s42/"
                "mm12-realworld-r1-s42-int8.onnx")
@@ -36,24 +44,8 @@ CCLS = ROOT / ("data/incoming/models/mm12-realworld-r1-s42/"
                "mm12-realworld-r1-s42-classes.json")
 OUT = ROOT / "reports/realworld-r1-oneshot.json"
 
-# authoritative credit sets (tests/test_realworld_bars.py ACCEPT)
-ACCEPT = {
-    "issue-realworld-v2": {"issue"},
-    "post-commit": {"commit", "no_tool_call", "text"},
-    "chat-informal": {"no_tool_call", "text"},
-    "slack-snippets": {"no_tool_call", "text", "log_event"},
-    "fa-ar-ood-fa": {"no_tool_call", "text"},
-    "fa-ar-ood-ar": {"no_tool_call", "text"},
-    "long-log-dumps": {"log_event", "diagnostic"},
-}
-PINNED_FLOORS = {
-    "chat-informal": 42.9, "fa-ar-ood-fa": 58.7, "fa-ar-ood-ar": 48.7,
-    "issue-realworld-v2": 85.7, "long-log-dumps": 100.0,
-    "post-commit": 0.0, "slack-snippets": 3.5,
-}
-# chat-ood lineage registered holds (chat-ood)
-LINEAGE_HOLDS = {"chat-informal": 55.0, "fa-ar-ood-fa": 70.0}
-FRESH_POOLED_FLOOR = 62.4
+# Round TARGETS (this round only; the shared bars live in
+# scripts/realworld_bars_table.py)
 TARGETS = {"post-commit": 60.0, "slack-snippets": 55.0}
 
 

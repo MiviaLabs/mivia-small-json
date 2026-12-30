@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """realworld-slices r1: post-commit register + slack boundary
-(realworld-slices-r1).
+(docs/specs/realworld-slices-r1/spec.md).
 
 Same base checkpoint (mm12-text-s42), same recipe/seed as the chatood4
 lineage; the ONLY delta vs the promoted round is the corpus upgrade:
@@ -15,7 +15,6 @@ touch models/. GPU only.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sys
 import time
@@ -23,6 +22,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+
+from mivia_small_json.integrity import sha256_file as sha256_of  # noqa: E402
 
 BASE_CKPT = ROOT / "data/incoming/models/mm12-text-s42/model"
 AUX = ROOT / "data/real/realworld-r1/ood-aux-train-v6-realworld.jsonl"
@@ -35,10 +36,6 @@ RECIPE = dict(epochs=3, batch=32, lr=3e-5, warmup_frac=0.1, clip=1.0,
 CLASSES = ["agent_step", "commit", "diagnostic", "diff", "issue",
            "log_event", "no_tool_call", "pull_request", "review_comment",
            "text", "tool_call"]
-
-
-def sha256_of(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
 def check_stamp() -> dict:
@@ -238,7 +235,7 @@ def main() -> int:
     meta = {
         "phase": "realworld-slices r1 (post-commit register + slack "
                  "boundary, audit-gated, one combined data round)",
-        "spec": "realworld-slices-r1",
+        "spec": "docs/specs/realworld-slices-r1/spec.md",
         "base_checkpoint": str(BASE_CKPT),
         "recipe": RECIPE,
         "n_train_rows": len(X),

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ONE-SHOT candidate measurement for Arm C (session-guard-transfer).
+"""ONE-SHOT candidate measurement for Arm C (docs/specs/session-guard-transfer).
 
 Derives the matcher's own guard-eval-v2 operating point (max abstention at
 >=95% retention on single_turn_relevance — the canonical rule, scored via
@@ -155,7 +155,7 @@ def main() -> int:
     dev = [r for r in rows if r["split"] == "dev"]
     check_reserve(dev)
 
-    # Protocol (pinned in session-guard-transfer):
+    # Protocol (pinned in docs/specs/session-guard-transfer/spec.md):
     # harvest pair scores at the FIXED deployed threshold; v2 through the
     # veto+split chain (shipped gate + this rank) at its canonical point.
     scores = harvest_scores(matcher, dev)

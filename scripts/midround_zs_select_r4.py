@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""zero-shot-select r4 MID-ROUND GATES (zero-shot-select-r4/
+"""zero-shot-select r4 MID-ROUND GATES (docs/specs/zero-shot-select-r4/
 spec.md): run after the rank head's FIRST full train, before any other bar.
 
 1. Referee gate (the round's registered iteration surface): bare

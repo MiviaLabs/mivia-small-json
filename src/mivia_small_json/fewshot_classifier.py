@@ -33,6 +33,8 @@ import base64
 import hashlib
 import math
 import random
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -63,6 +65,16 @@ MAX_HELD_OUT = 8
 # LOO gate (honest-fewshot-metrics spec section 2): <= this many total rows
 # scores every row by refit; over it, holdout. 100 covers 25 labels x 4.
 MAX_LOO_ROWS = 100
+# Verified-head deserialization cache (audit B7): one infer request used to
+# re-run skops deserialization on every call. The cache is keyed by the
+# VERIFIED head sha256 — never request text — so the sha gate still runs on
+# every call and only the sio.loads of identical verified bytes is skipped.
+# Heads are capped at MAX_ARTIFACT_BYTES = 256 KiB, so 16 entries bound the
+# cache at ~4 MB (the 2 GB serving envelope is untouched). Lock-guarded:
+# load_label_head is shared across the serving threadpool.
+HEAD_CACHE_MAX = 16
+_HEAD_CACHE: "OrderedDict[str, LabelHead]" = OrderedDict()
+_HEAD_CACHE_LOCK = threading.Lock()
 
 
 @dataclass
@@ -165,11 +177,17 @@ def _ranked(counts: dict[str, int]) -> list[str]:
     return [k for k, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
 
 
-def _backbone() -> dict:
+def _backbone(sha256: str) -> dict:
+    """The train response's backbone record.
+
+    ``sha256`` is the encoder digest computed ONCE per train call (audit
+    B6 — the 118 MB file used to be hashed separately for this record and
+    for ``encoder_sha256_16``); the caller passes the same digest both
+    records read, so the emitted values are unchanged.
+    """
     from .tool_match import EMBED_PRUNER_MODEL
 
-    return {"artifact": EMBED_PRUNER_MODEL.name,
-            "sha256": integrity.sha256_file(EMBED_PRUNER_MODEL)}
+    return {"artifact": EMBED_PRUNER_MODEL.name, "sha256": sha256}
 
 
 def _module_sha256() -> str:
@@ -182,6 +200,12 @@ def train_label_head(labels: list[dict], seed: int) -> dict:
     enc = encoder()
     if enc is None:
         raise RuntimeError("encoder unavailable")
+    # The 118 MB encoder file is hashed ONCE per train call (audit B6): the
+    # meta's 16-char prefix and the backbone record reuse this digest (the
+    # file must exist — the embed session above was built from it).
+    from .tool_match import EMBED_PRUNER_MODEL
+
+    enc_sha256 = integrity.sha256_file(EMBED_PRUNER_MODEL)
     prepared: list[tuple[str, list[tuple[str, int]], list[tuple[str, int]]]] = []
     canon_texts: list[str] = []
     canon_labels: list[str] = []
@@ -215,7 +239,7 @@ def train_label_head(labels: list[dict], seed: int) -> dict:
     classes = [str(c) for c in clf.classes_]
     meta = {
         "version": 2,
-        "encoder_sha256_16": fewshot_encoder_sha16(),
+        "encoder_sha256_16": enc_sha256[:16],
         "n": n_trained,
         "seed": seed,
         "eval_mode": eval_mode,
@@ -241,7 +265,7 @@ def train_label_head(labels: list[dict], seed: int) -> dict:
             "adjacency_warnings": adjacency,
             "thresholds": {"low_confidence": LOW_CONFIDENCE_DEFAULT},
         },
-        "backbone": _backbone(),
+        "backbone": _backbone(enc_sha256),
         "learner": {"fewshot_py_sha256": _module_sha256()},
     }
 
@@ -345,7 +369,12 @@ def fewshot_encoder_sha16() -> str:
 
 
 def load_label_head(artifact: bytes, expected_sha: str) -> LabelHead:
-    """Verify + load a head artifact (bytes in, never a file)."""
+    """Verify + load a head artifact (bytes in, never a file).
+
+    The sha256 gate runs on EVERY call (a tampered or wrong-key artifact
+    never reaches the cache); only the skops deserialization of previously
+    verified bytes is served from the bounded LRU (audit B7).
+    """
     artifact = bytes(artifact)
     if len(artifact) > MAX_ARTIFACT_BYTES:
         raise ValueError(f"head artifact exceeds {MAX_ARTIFACT_BYTES} bytes")
@@ -353,6 +382,11 @@ def load_label_head(artifact: bytes, expected_sha: str) -> LabelHead:
     expected = expected_sha if isinstance(expected_sha, str) else ""
     if not integrity.digests_match(actual, expected.lower()):
         raise ValueError("head_sha256 does not match the artifact bytes")
+    with _HEAD_CACHE_LOCK:
+        cached = _HEAD_CACHE.get(actual)
+        if cached is not None:
+            _HEAD_CACHE.move_to_end(actual)
+            return cached
     try:
         import skops.io as sio
 
@@ -367,5 +401,11 @@ def load_label_head(artifact: bytes, expected_sha: str) -> LabelHead:
     classes = [str(c) for c in container.get("classes") or []]
     if not classes:
         raise ValueError("head artifact is missing its classes")
-    return LabelHead(labels=[str(x) for x in meta.get("labels") or []],
+    head = LabelHead(labels=[str(x) for x in meta.get("labels") or []],
                      clf=container["clf"], classes=classes, meta=meta)
+    with _HEAD_CACHE_LOCK:
+        _HEAD_CACHE[actual] = head
+        _HEAD_CACHE.move_to_end(actual)
+        while len(_HEAD_CACHE) > HEAD_CACHE_MAX:
+            _HEAD_CACHE.popitem(last=False)
+    return head

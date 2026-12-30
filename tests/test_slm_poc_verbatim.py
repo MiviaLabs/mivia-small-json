@@ -1,6 +1,6 @@
 """Contract pins for the slm-grammar-toolcall PoC's mechanical instruments.
 
-Spec: slm-grammar-toolcall (registered 2026-10-10,
+Spec: docs/specs/slm-grammar-toolcall/spec.md (registered 2026-10-10,
 BEFORE any measurement). These tests pin the G2 verbatim checker — the
 instrument that decides the honest-values bar — with SYNTHETIC rows only:
 no model bytes are needed, nothing here loads or downloads a model, and

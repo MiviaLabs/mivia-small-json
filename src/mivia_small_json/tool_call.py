@@ -532,6 +532,29 @@ def repair_arguments(raw_args: str) -> str:
     return "{}"
 
 
+def repair_with_lossy(raw: str) -> tuple[str, bool]:
+    """Repair ``raw`` and flag a collapse to ``{}`` (``repaired``, ``lossy``).
+
+    ``lossy: true`` flags a repair that collapsed a substantive input to an
+    empty object — the honest signal that the repair budget could not
+    recover the arguments (measured 2026-10-08: single-quote payloads with
+    mixed Python literals and XML-wrapped calls can collapse to ``{}``).
+    The single implementation behind REST ``api.do_repair`` and the two
+    stdlib-only surfaces (``serve.handle_repair``, ``mcp.call_tool``);
+    response bodies are byte-identical across the three.
+    """
+    repaired = repair_arguments(raw)
+    stripped = raw.strip()
+    unfenced = _strip_fences(stripped).strip()
+    is_empty_object = (
+        unfenced.startswith("{")
+        and unfenced.endswith("}")
+        and not unfenced[1:-1].strip()
+    )
+    lossy = repaired == "{}" and bool(stripped) and not is_empty_object
+    return repaired, lossy
+
+
 # A captured result that begins with a JSON string literal
 # (`"result": "done"}` — the regex ladder captures `"done"}` including
 # the quotes and the sibling closer). The quoted payload is the honest

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare confidence estimators for the tool-match guard.
 
-Ticket 09 of result-quality-improvement The guard's
+Ticket 09 of docs/specs/result-quality-improvement/spec.md. The guard's
 confidence curve is flat across thresholds 0.4-0.7, so the question is whether
 a different estimator read off the SAME forward pass separates near-miss
 irrelevance from real calls. Three are compared at the fixed threshold:

@@ -41,14 +41,6 @@ def encoder():
 
 
 @pytest.fixture
-def clean_registry():
-    """Empty custom registry, restored to the suite state on exit."""
-    with registry.temporary_schemas():
-        registry._reset()
-        yield
-
-
-@pytest.fixture
 def guard_available():
     if tool_match._get_guard() is None:
         pytest.skip("cross-encoder guard absent; zero-shot fallback disabled")
@@ -85,7 +77,7 @@ def test_syslog_fast_paths_as_log_event(encoder):
 
 
 def test_user_intent_outranks_the_confident_router(
-        encoder, clean_registry, guard_available):
+        encoder, empty_registry, guard_available):
     """A strong-marker registered schema wins over the router's own call.
 
     The shipped router scores the invoice ``issue`` (see the energy-gate
@@ -99,7 +91,7 @@ def test_user_intent_outranks_the_confident_router(
 
 
 def test_class_and_user_intent_decide_for_a_confident_invoice(
-        encoder, clean_registry, guard_available):
+        encoder, empty_registry, guard_available):
     """The post-gate contract (gate superseded 2026-10-10): the trained
     text class is what non-workflow prose hits with NO user
     schema registered; with a strong-marker schema registered, explicit

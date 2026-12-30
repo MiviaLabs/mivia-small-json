@@ -143,7 +143,7 @@ def test_ask_followup_pattern_shape(question, expected):
 
 
 def test_veto_abstain_asks_for_missing_arguments(guard):
-    """The veto companion (fillability-veto-guard §2.1):
+    """The veto companion (docs/specs/fillability-veto-guard/spec.md §2.1):
     when the guard abstains because the argmax tool's required arguments are
     absent from the request (the no_tool_needed construction), the pipeline
     asks for the missing parameters instead of silently abstaining."""

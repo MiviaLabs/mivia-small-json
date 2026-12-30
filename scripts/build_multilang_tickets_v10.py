@@ -24,12 +24,13 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
-import re
 import sys
-import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))  # scripts/ helpers (_common)
+
+from _common import norm_strong as strong_norm  # noqa: E402
 
 V9 = ROOT / "data/real/multilang-tickets/multilang-tickets-v9.jsonl"
 OUT = ROOT / "data/real/multilang-tickets/multilang-tickets-v10.jsonl"
@@ -41,13 +42,6 @@ CSV_DE_TAKE = 1200
 CSV_EVAL_WINDOW = 300  # eval_surface_rows(): first 300 de rows, len>=4
 
 CLASS_WHITELIST = {"issue", "tool_call", "log_event"}
-
-_PUNCT = re.compile(r"[\W_]+", re.UNICODE)
-
-
-def strong_norm(t: str) -> str:
-    x = unicodedata.normalize("NFKC", t or "").casefold()
-    return " ".join(_PUNCT.sub(" ", x).split())
 
 
 def eval_norms() -> set[str]:
@@ -230,7 +224,7 @@ double-adjudicated: two independent labelers, agreement {agree}/
 registered ≥ 0.6 gate passes; {dropped_by_gate} rows dropped by
 the label gate). Register rationale: the
 round-2 regression was register overlap (real chat vs informal
-tickets), documented in chat-ood ROUND 3.
+tickets), documented in docs/specs/chat-ood/spec.md ROUND 3.
 
 counts: {dict(sorted(Counter(r['source'] for r in kept).items()))}
 classes: {dict(sorted(Counter(r['category'] for r in kept).items()))}

@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mivia-small-json"
-version = "1.1.0"
+version = "1.1.1"
 description = "Small CPU models that structure coding-workflow signals into strictly valid JSON: an 11-class schema router, a tool-match guard with honest abstention, learned field extractors, and zero-shot select/grade/verify primitives."
 readme = "README.md"
 license = "Apache-2.0"
@@ -38,9 +38,10 @@ dependencies = [
 [project.optional-dependencies]
 # Dev-only tools (CI/lint/mutation scan); never runtime dependencies.
 dev = ["pytest==9.1.1", "ruff==0.16.10", "mutmut==3.8.0"]
-# Serving surface (api.py): the REST quartet + the official MCP SDK over
-# streamable HTTP. The stdlib sidecar (serve.py / mcp.py) needs none of
-# these; this extra is for the networked deployment (see Dockerfile).
+# Serving surface (api.py): the /v1 REST routes (7 POST + usage/admin) + the
+# official MCP SDK over streamable HTTP. The stdlib sidecar (serve.py /
+# mcp.py) needs none of these; this extra is for the networked deployment
+# (see Dockerfile).
 serve = [
     "fastapi==0.142.2", # ASGI app: /v1/* endpoints + MCP mount
     "uvicorn==0.54.0",  # ASGI server, single worker (models load once)

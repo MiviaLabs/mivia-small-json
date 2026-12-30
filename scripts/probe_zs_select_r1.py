@@ -10,7 +10,7 @@ artifact (explicit-path loading; read-only) and splits them:
                with the winning sibling's identity for the residual review.
 
 Read-only measurement, no gate: the shares are input for the written data
-review in zero-shot-select-r1
+review in docs/specs/zero-shot-select-r1/spec.md.
 """
 from __future__ import annotations
 

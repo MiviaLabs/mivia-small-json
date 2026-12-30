@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Mine the four weak-quadrant candidate rows for the Jev distill corpus.
 
-Spec: jev-teacher-guard-distillation §3.1 (phase P1,
+Spec: docs/specs/jev-teacher-guard-distillation/spec.md §3.1 (phase P1,
 ticket 03). Every row leaves this script with a *construction* label — a
 generator whose correctness Jev and the admission rule then audit; Jev is
 never the sole source of a label. Deterministic: digest-keyed choices and

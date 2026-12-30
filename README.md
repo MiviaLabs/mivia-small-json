@@ -263,10 +263,10 @@ The full pipeline (model routing + learned component/level extraction + validati
 
 | Metric | Result | Target |
 |---|---|---|
-| **Routing Accuracy** | **99.98%** (31,996 / 32,000) | >= 99.0% |
+| **Routing Accuracy** | **100.0%** (32,000 / 32,000) | >= 99.0% |
 | **Valid JSON Rate** | **100.0%** (32,000 / 32,000) | >= 99.0% |
 | **Component Accuracy** | **99.99%** (29,996 / 30,000 across 15 systems with ground truth) | >= 95.0% |
-| **Explicit Level Accuracy** | **99.96%** (17,993 / 18,000 across 9 systems with explicit levels) | >= 95.0% |
+| **Explicit Level Accuracy** | **99.98%** (17,997 / 18,000 across 9 systems with explicit levels) | >= 95.0% |
 
 Systems evaluated: Android, Apache, BGL, HDFS, HPC, Hadoop, HealthApp, Linux, Mac, OpenSSH, OpenStack, Proxifier, Spark, Thunderbird, Windows, and Zookeeper.
 
@@ -300,13 +300,11 @@ Each model card carries its own usage snippet and evaluation table.
 
 Read [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) before
 you change this repository. Run the focused test files for the surfaces you
-touch, and `pytest -q` once before you commit.
+touch, and `python scripts/run_test_groups.py` once before you commit.
 
 ## License
 
 [Apache-2.0](LICENSE). Model weights are fine-tuned from third-party base
 checkpoints — attribution in [NOTICE.md](NOTICE.md). "MiviaLabs", "mivia", and
 "mivia.app" are trademarks of MiviaLabs and are not licensed under the
-Apache License; the hosted API lives at
-https://api.mivia.app/v1/models/mivia-small-json and is a separate product
-from this repository.
+Apache License.

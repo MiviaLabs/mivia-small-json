@@ -219,6 +219,9 @@ def precision_at_coverage(router, pairs, coverage) -> tuple[float, float]:
     Development data only. A threshold set from frozen audit data would
     leak the audit set into admission, so ``pairs`` must come from
     :func:`dev_rows`. Read-only, deterministic, offline.
+
+    Instrument: used by tests/test_weak_label_trust.py, not on the
+    serving path.
     """
     if router is None:
         raise ValueError("precision_at_coverage needs the router")
@@ -519,6 +522,26 @@ def record_dev_reference(root: Path | None = None) -> Path:
     return target
 
 
+def _promoted_files(root: Path) -> list[tuple[Path, bytes]]:
+    """The promoted-pool files (sorted) with their raw bytes.
+
+    The one reader for ``data/pool/promoted/*.jsonl``: ``dev_rows`` needs
+    the bytes for the per-file sha256 provenance, ``load_promoted`` only
+    the parsed rows — both share this glob and the parse loop below.
+    """
+    promoted_dir = root / "data" / "pool" / "promoted"
+    if not promoted_dir.is_dir():
+        return []
+    return [(path, path.read_bytes())
+            for path in sorted(promoted_dir.glob("*.jsonl"))]
+
+
+def _parse_promoted(raw: bytes) -> list[dict]:
+    """Parsed rows of one promoted file (blank lines skipped)."""
+    return [json.loads(line)
+            for line in raw.decode("utf-8").splitlines() if line.strip()]
+
+
 def dev_rows(root: Path | None = None
              ) -> tuple[list[tuple[str, str]], list[dict]]:
     """Labeled ``(text, gold_schema)`` pairs from the frozen reference.
@@ -551,23 +574,17 @@ def dev_rows(root: Path | None = None
     # file list too: per file, the path, the usable row count and the
     # sha256 of the exact bytes, so `files` accounts for every row in
     # the returned pairs.
-    promoted_dir = root / "data" / "pool" / "promoted"
-    if promoted_dir.is_dir():
-        for path in sorted(promoted_dir.glob("*.jsonl")):
-            raw = path.read_bytes()
-            file_added = 0
-            for line in raw.decode("utf-8").splitlines():
-                if not line.strip():
-                    continue
-                row = json.loads(line)
-                gold = row.get("schema")
-                text = row.get("raw")
-                if gold and text:
-                    pairs.append((text, str(gold)))
-                    file_added += 1
-            files.append({"path": f"data/pool/promoted/{path.name}",
-                          "rows": file_added,
-                          "sha256": hashlib.sha256(raw).hexdigest()})
+    for path, raw in _promoted_files(root):
+        file_added = 0
+        for row in _parse_promoted(raw):
+            gold = row.get("schema")
+            text = row.get("raw")
+            if gold and text:
+                pairs.append((text, str(gold)))
+                file_added += 1
+        files.append({"path": f"data/pool/promoted/{path.name}",
+                      "rows": file_added,
+                      "sha256": hashlib.sha256(raw).hexdigest()})
     return pairs, files
 
 
@@ -591,13 +608,10 @@ def load_promoted(root=None) -> list[dict]:
     ``scripts/promote_hard.py`` copies it here. The rows join the labeled
     development set, closing the otherwise one-way weak-label loop.
     """
-    base = (Path(root) if root is not None else Path(".")) / "data" / "pool" / "promoted"
+    root = Path(root) if root is not None else Path(".")
     out: list[dict] = []
-    if base.is_dir():
-        for path in sorted(base.glob("*.jsonl")):
-            for line in path.read_text(encoding="utf-8").splitlines():
-                if line.strip():
-                    out.append(json.loads(line))
+    for _path, raw in _promoted_files(root):
+        out.extend(_parse_promoted(raw))
     return out
 
 

@@ -12,7 +12,7 @@ tokenizer is silent garbage, never a fallback). Defaults resolve to the
 candidate-dir siblings ``<stem>-tokenizer.json`` / ``<stem>-classes.json``
 (the export script's naming contract).
 
-Bars (ood-routing-band, phase 2 amendment):
+Bars (docs/specs/ood-routing-band/spec.md, phase 2 amendment):
   1. v2 OOD set minus ticket-non-en (frozen, 605 rows — the non-EN
      tickets are a RETENTION surface per the 2026-10-10 multilingual
      owner decision): confident-rejection >= 80% overall, free-chat
@@ -136,7 +136,7 @@ def _accuracy(router, rows: list[dict]) -> tuple[float, float]:
     return (n - flagged) / n, (n - wrong) / n
 
 
-# The REGISTERED bars (ood-routing-band): rejection
+# The REGISTERED bars (docs/specs/ood-routing-band/spec.md): rejection
 # >= 0.80, free-chat >= 0.85, retention >= 0.98 (owner re-registration —
 # "Consequence: v9 PASSES all bars"). Never retune these against numbers.
 def _bars(result: dict) -> dict:
@@ -160,10 +160,10 @@ def _guard_untouched() -> bool:
 
 
 def _sha256_of(path: Path) -> str | None:
-    import hashlib
-
-    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() \
-        else None
+    if not path.is_file():
+        return None
+    from mivia_small_json.integrity import sha256_file  # audit A13
+    return sha256_file(path)
 
 
 def _verdict(result: dict) -> str:

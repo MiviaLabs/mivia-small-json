@@ -39,8 +39,9 @@ from http.server import BaseHTTPRequestHandler
 from http.server import ThreadingHTTPServer as _ThreadingHTTPServer
 from typing import Any
 
+from . import __version__ as _PACKAGE_VERSION
 from . import pipeline
-from .tool_call import _strip_fences, repair_arguments
+from .tool_call import repair_with_lossy
 
 _ROUTES = ("POST /classify", "POST /classify_dump",
            "POST /repair_arguments", "GET /health")
@@ -48,7 +49,7 @@ _ROUTES = ("POST /classify", "POST /classify_dump",
 # Fixed short benign text for the startup warmup — one classify that loads
 # and first-runs the router artifact before the accept loop, so no client
 # ever observes the cold-start spike (spec
-# guard-serve-performance). The sidecar serves classify
+# docs/specs/guard-serve-performance/spec.md). The sidecar serves classify
 # surfaces only (no guard endpoint), so it deliberately does NOT warm the
 # guard — that would load artifacts this process never uses.
 _WARMUP_TEXT = "2026-03-01T12:00:00Z ERROR [auth]: token expired"
@@ -154,7 +155,6 @@ def rss_mb() -> float:
     if kib is None:
         try:
             import resource
-            import sys
 
             # ru_maxrss is KiB on Linux but BYTES on macOS (darwin).
             ru = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -197,9 +197,7 @@ def handle_classify_dump(payload: dict, router) -> dict:
 def handle_repair(payload: dict) -> dict:
     """Repair pseudo-JSON tool arguments: ``{"repaired", "lossy"}``.
 
-    Parity with REST ``api.do_repair`` (the reference; api.py is
-    fastapi-only so the lossy computation below is mirrored here on
-    purpose — keep the two in sync): a missing/non-string
+    Parity with REST ``api.do_repair``: a missing/non-string
     ``raw_arguments`` is a 400 (REST: 422), never a silent repair of ""
     into ``{}``, and ``lossy: true`` flags a repair that collapsed a
     substantive input to an empty object.
@@ -212,19 +210,7 @@ def handle_repair(payload: dict) -> dict:
     if len(raw) > MAX_TEXT_CHARS:
         raise OverflowError(f"raw_arguments exceeds {MAX_TEXT_CHARS} chars")
 
-    # --- lossy computation mirrored from api.do_repair (reference) --------
-    repaired = repair_arguments(raw)
-    lossy = False
-    stripped = raw.strip()
-    unfenced = _strip_fences(stripped).strip()
-    is_empty_object = (
-        unfenced.startswith("{")
-        and unfenced.endswith("}")
-        and not unfenced[1:-1].strip()
-    )
-    if repaired == "{}" and bool(stripped) and not is_empty_object:
-        lossy = True
-    # ----------------------------------------------------------------------
+    repaired, lossy = repair_with_lossy(raw)
     return {"repaired": repaired, "lossy": lossy}
 
 
@@ -257,7 +243,7 @@ def dispatch(method: str, path: str, payload: dict, router) -> tuple[int, dict]:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    server_version = "mivia-small-json/0.1.0"
+    server_version = f"mivia-small-json/{_PACKAGE_VERSION}"
     timeout = 30  # never let a half-open socket pin a worker thread
 
     def _send(self, status: int, body: dict) -> None:
@@ -457,6 +443,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    import sys
-
     sys.exit(main())

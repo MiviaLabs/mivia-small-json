@@ -3,7 +3,7 @@
 
 Stdlib only. These sets are NOT router training data. They are short-text
 classification corpora used to compare the small linear model against
-published baselines (see code-review-expansion).
+published baselines (see docs/specs/code-review-expansion/spec.md).
 
 Writes:
   data/incoming/external/banking77/{train,test}.csv, categories.json

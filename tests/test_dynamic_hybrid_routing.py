@@ -12,7 +12,6 @@ import numpy as np
 import pytest
 
 from mivia_small_json import pipeline, registry, tool_match
-from mivia_small_json.encoder import load_encoder
 
 
 class _FakeRouter:
@@ -55,7 +54,7 @@ def _register_minimal(name, description=None):
 
 
 def test_fallback_not_armed_when_every_custom_schema_is_a_router_class(
-        monkeypatch, empty_custom_schemas):
+        monkeypatch, empty_registry):
     """A registered schema the router can already emit must not arm the
     zero-shot fallback: re-scoring it against its own description costs
     an encoder run per candidate plus a verify, and the fine-tuned router
@@ -74,7 +73,7 @@ def test_fallback_not_armed_when_every_custom_schema_is_a_router_class(
 
 
 def test_fallback_armed_for_custom_schema_outside_router_classes(
-        monkeypatch, empty_custom_schemas):
+        monkeypatch, empty_registry):
     """A schema the router cannot emit is still a zero-shot candidate."""
     guard = _RecordingGuard()
     monkeypatch.setattr(tool_match, "_get_guard", lambda: guard)
@@ -87,7 +86,7 @@ def test_fallback_armed_for_custom_schema_outside_router_classes(
 
 
 def test_fallback_not_armed_for_schema_without_a_semantic_description(
-        monkeypatch, empty_custom_schemas):
+        monkeypatch, empty_registry):
     """A registered schema the router cannot emit still needs a semantic
     description to be zero-shot selectable. The auto-generated field list
     is not one: selecting on it re-scores the input against field names.
@@ -105,7 +104,7 @@ def test_fallback_not_armed_for_schema_without_a_semantic_description(
 
 
 def test_fallback_armed_when_router_exposes_no_class_labels(
-        monkeypatch, empty_custom_schemas):
+        monkeypatch, empty_registry):
     """Without a class set the router's coverage is unknown: keep every
     custom schema a candidate (the pre-fix behaviour)."""
 
@@ -126,7 +125,7 @@ def test_fallback_armed_when_router_exposes_no_class_labels(
 
 
 def test_fallback_armed_when_a_pipeline_router_exposes_an_empty_class_list(
-        monkeypatch, empty_custom_schemas):
+        monkeypatch, empty_registry):
     """A ``named_steps`` router whose ``clf`` has no ``classes_`` exposes
     an empty label set. Empty is "coverage unknown", not "covers
     nothing": dropping every candidate here would silently disable the
@@ -156,24 +155,16 @@ def clean_custom_schemas():
         yield
 
 
-@pytest.fixture
-def empty_custom_schemas():
-    """An empty custom registry, restored to the suite's state after.
-
-    ``tests/conftest.py`` registers ``pull_request`` and ``agent_step``
-    for the whole suite, so ``temporary_schemas`` alone leaves them in
-    place. The fallback tests register a schema under a name the suite
-    already holds and assert on the exact candidate set, so they need the
-    empty world; ``_reset`` is the documented test-isolation hook and the
-    context manager puts the suite's schemas back on exit.
-    """
-    with registry.temporary_schemas():
-        registry._reset()
-        yield
+# The five zero-shot fallback tests use ``empty_registry`` from
+# tests/conftest.py: ``tests/conftest.py`` registers ``pull_request`` and
+# ``agent_step`` for the whole suite, so ``temporary_schemas`` alone leaves
+# them in place, and those tests register a schema under a name the suite
+# already holds and assert on the exact candidate set.
 
 
-def test_high_confidence_builtin_bypasses_dynamic_evaluation(clean_custom_schemas):
-    router = load_encoder()
+def test_high_confidence_builtin_bypasses_dynamic_evaluation(
+        clean_custom_schemas, shipped_router):
+    router = shipped_router
     text = (
         "commit 1a2b3c4d5e\n"
         "Author: Alice <alice@example.com>\n"
@@ -200,8 +191,9 @@ def test_high_confidence_builtin_bypasses_dynamic_evaluation(clean_custom_schema
     assert meta["routed_by"] == "model"
 
 
-def test_custom_user_registered_schema_routes_zero_shot(clean_custom_schemas):
-    router = load_encoder()
+def test_custom_user_registered_schema_routes_zero_shot(clean_custom_schemas,
+                                                        shipped_router):
+    router = shipped_router
 
     registry.register_schema(
         name="billing_invoice",
@@ -231,8 +223,9 @@ def test_custom_user_registered_schema_routes_zero_shot(clean_custom_schemas):
     assert meta["routed_by"] == "model"
 
 
-def test_irrelevant_text_does_not_falsely_route_to_custom_schema(clean_custom_schemas):
-    router = load_encoder()
+def test_irrelevant_text_does_not_falsely_route_to_custom_schema(
+        clean_custom_schemas, shipped_router):
+    router = shipped_router
 
     registry.register_schema(
         name="billing_invoice",

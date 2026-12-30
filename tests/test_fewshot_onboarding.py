@@ -1,5 +1,5 @@
 """Few-shot schema onboarding: contract tests (spec
-few-shot-onboarding, TDD red-first).
+docs/specs/few-shot-onboarding/spec.md, TDD red-first).
 
 The feature: ``register_schema(..., examples=[...], fewshot=True)``
 trains a per-schema head (shipped encoder embeddings + small sklearn

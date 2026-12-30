@@ -1,4 +1,4 @@
-"""Embedding tool-pruner arm (spec embed-tool-pruner).
+"""Embedding tool-pruner arm (spec docs/specs/embed-tool-pruner/spec.md).
 
 External behavior only: the select_survivors contract, the backend
 dispatch/fallbacks, the degenerate-request full-catalogue path, the veto

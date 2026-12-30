@@ -17,7 +17,7 @@ import os
 import random
 
 
-def seed_everything(seed: int = 42, strict: bool | None = None) -> int:
+def seed_everything(seed: int = 42) -> int:
     """Seed python, numpy and torch, and request deterministic kernels.
 
     Returns ``seed`` so callers can log it. Never raises: this is a
@@ -26,7 +26,7 @@ def seed_everything(seed: int = 42, strict: bool | None = None) -> int:
     ``torch.use_deterministic_algorithms`` runs in warn-only mode by default,
     because some ops have no deterministic kernel and raising would make a
     training script unusable for a reason unrelated to the change. Set
-    ``MIVIA_STRICT_DETERMINISM=1`` (or pass ``strict=True``) to raise instead.
+    ``MIVIA_STRICT_DETERMINISM=1`` to raise instead.
     """
     # Required for deterministic cuBLAS matmuls; must be set before the first
     # CUDA context.
@@ -45,8 +45,7 @@ def seed_everything(seed: int = 42, strict: bool | None = None) -> int:
         torch.cuda.manual_seed_all(seed)
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
-        if strict is None:
-            strict = os.environ.get("MIVIA_STRICT_DETERMINISM") == "1"
+        strict = os.environ.get("MIVIA_STRICT_DETERMINISM") == "1"
         torch.use_deterministic_algorithms(True, warn_only=not strict)
     except Exception:
         pass

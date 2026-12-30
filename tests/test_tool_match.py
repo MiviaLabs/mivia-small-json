@@ -117,7 +117,7 @@ def test_served_truncation_matches_the_training_context(matcher):
     """Every leaf artifact the guard serves must truncate at 256.
 
     The artifacts were fine-tuned with ``--max-len 256``
-    (tool-abstention); a served truncation below that
+    (docs/specs/tool-abstention/spec.md); a served truncation below that
     cuts long pairs differently at serve time than the model learned to
     read. The guard can be a single matcher, a cascade, or a gate/rank split,
     so walk to the leaves. Tier 2 is the cascade's 512-token ModernBERT, by
@@ -171,58 +171,6 @@ def test_guard_abstains_when_no_listed_tool_matches(matcher):
     # Against THRESHOLD alone, a regressed artifact plus a raised
     # threshold would pass silently.
     assert best <= 0.0506
-
-
-def test_sub_scores_reads_both_artifacts_ungated(matcher):
-    """The split accessor exposes (gate, rank) soft probabilities.
-
-    The shipped decision (`best_score`) hard-zeroes any pair the gate's
-    SelectiveNet head distrusts; `sub_scores` must return the ungated
-    probabilities underneath. On a call the shipped guard keeps (gated
-    score >= 0.9493) the selection head accepted the pair, so the gate
-    sub-score is that same probability — and the rank artifact, reading
-    the plain span, must separate the pair too.
-    """
-    text = ('Tools available:\n[{"name": "sports_celebrity.get_major_'
-            'achievements", "description": "Returns a list of major '
-            'achievements of a particular sports celebrity."}]\n\n'
-            "User request: Find all the major achievements of the footballer "
-            "Lionel Messi.")
-    tools, request = tool_match.parse_catalogue_raw(text)
-    gate_score, rank_score = matcher.sub_scores(request, tools[0])
-    assert 0.0 <= gate_score <= 1.0 and 0.0 <= rank_score <= 1.0
-    assert gate_score >= 0.9
-    assert rank_score >= 0.9
-
-
-class _StubGate:
-    """Gate leaf: fixed ungated probability, records the span it read."""
-
-    def __init__(self):
-        self.span = None
-
-    def _span(self, tool, request, catalogue):
-        self.span = f"gate:{tool['name']}"
-        return self.span
-
-    def _score_raw(self, request, tool):
-        assert tool == "gate:my_tool", "the gate must read its own span"
-        return 0.4
-
-
-class _StubRank:
-    def _score_raw(self, request, tool):
-        assert tool == "my_tool: does a thing", (
-            "the rank artifact must read the plain name+description span")
-        return 0.8
-
-
-def test_sub_scores_splits_the_pair_across_both_artifacts():
-    """The gate reads its fillability span, the rank the plain span."""
-    split = tool_match.SplitToolMatcher(_StubGate(), _StubRank())
-    pair = split.sub_scores("a request",
-                            {"name": "my_tool", "description": "does a thing"})
-    assert pair == (0.4, 0.8)
 
 
 class _Encoded:
@@ -373,7 +321,7 @@ def test_loader_ignores_gitignored_builds_by_default():
     clean clone ran the shipped artifact, and the live routing tests were
     calibrated to the cascade. The default is the committed path now; local
     builds are opt-in. The cascade probes are gone entirely (spec
-    fillability-veto-guard §2.2): tier-1 is the committed
+    docs/specs/fillability-veto-guard/spec.md §2.2): tier-1 is the committed
     rank artifact plus, under the opt-in, the staged rank artifact.
     """
     from mivia_small_json import tool_match
@@ -398,7 +346,7 @@ def test_staged_candidates_are_opt_in(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Decision-layer fillability veto (fillability-veto-guard)
+# Decision-layer fillability veto (docs/specs/fillability-veto-guard/spec.md)
 # ---------------------------------------------------------------------------
 
 def _tool(required, types=None):

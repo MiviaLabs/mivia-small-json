@@ -31,12 +31,15 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
-import re
-import unicodedata
+import sys
 from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))  # scripts/ helpers (_common)
+
+from _common import norm_strong as _strong  # noqa: E402
+
 RAW = ROOT / "data/incoming/external/bitext"
 OUT = ROOT / "data/real/intent-pairs/bitext-en.jsonl"
 
@@ -54,16 +57,10 @@ SEED = "bitext-en intent pairs (CDLA-Sharing-1.0)"  # provenance note only
 
 
 # --- normalizers: byte-identical to tests/test_intent_pairs_disjoint.py ---
-_PUNCT = re.compile(r"[\W_]+", re.UNICODE)
 
 
 def _weak(text: str) -> str:
     return " ".join((text or "").lower().split())
-
-
-def _strong(text: str) -> str:
-    t = unicodedata.normalize("NFKC", text or "").casefold()
-    return " ".join(_PUNCT.sub(" ", t).split())
 
 
 def _norms(text: str) -> tuple[str, str]:

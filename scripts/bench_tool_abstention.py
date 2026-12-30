@@ -34,6 +34,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from mivia_small_json.integrity import sha256_file as _sha256  # noqa: E402
+
 from mivia_small_json import tool_match  # noqa: E402
 from mivia_small_json.tool_match import (  # noqa: E402
     THRESHOLD,
@@ -67,11 +69,6 @@ DEFAULT_TOKENIZER = ROOT / "models" / "router-tokenizer.json"
 # already measured, and a "candidate" run that re-scores the gate is exactly
 # how a false PASS gets made (spec §7.1).
 GATE_MODEL = ROOT / "models" / "tool-match-gate-int8.onnx"
-
-
-def _sha256(path: Path) -> str:
-    import hashlib
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def _rows(path: Path) -> list[dict]:

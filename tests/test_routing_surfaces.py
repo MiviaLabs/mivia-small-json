@@ -65,19 +65,6 @@ def _register_described(name):
     )
 
 
-@pytest.fixture
-def empty_registry():
-    """An empty custom registry, restored to the suite's state after.
-
-    ``_reset`` drops the suite's ``pull_request``/``agent_step`` so the
-    fallback candidate set is exactly what a test registers, and the
-    context manager puts them back on exit.
-    """
-    with registry.temporary_schemas():
-        registry._reset()
-        yield
-
-
 # --- 1. the conf >= 0.85 fast path -----------------------------------------
 
 
@@ -174,35 +161,39 @@ def test_conf_just_below_low_confidence_rules_win(
 def test_rule_score_below_strong_threshold_does_not_override(
         monkeypatch, empty_registry):
     """A best rules score of 3 does not fire the raw-score override; the
-    decision falls through the ``best > 0`` path (stubbed to a non-active
-    name) and the model prediction stands.
+    decision goes through the tie-break path over the precomputed scores
+    (no recompute) and the active-order winner stands as rules.
 
-    Load-bearing: ``routed_by == "model"`` fails if ``_STRONG_RULE_SCORE``
-    drops to 3 or below (``best >= threshold`` would return the raw max,
-    ``issue``, as ``"rules"``), pinning the constant above 3.
+    Load-bearing: with ``best >= threshold`` the raw max over the stub
+    dict would return ``commit`` (dict order), not the active-order winner
+    ``issue`` — so this fails if ``_STRONG_RULE_SCORE`` drops to 3 or
+    below, pinning the constant above 3 (the at-threshold test pins it
+    from above).
     """
-    monkeypatch.setattr(rules, "route_scores", lambda text: {"issue": 3, "commit": 0})
-    monkeypatch.setattr(rules, "route", lambda text: "ghost")
+    monkeypatch.setattr(
+        rules, "route_scores",
+        lambda text: {"commit": 3, "issue": 3, "log_event": 0})
     router = _FakeRouter(["issue", "commit"], [0.35, 0.30])
 
     schema, routed_by, conf = pipeline._route_with_confidence(router, "some text")
 
-    assert (schema, routed_by) == ("issue", "model")
-    assert conf == pytest.approx(0.35)
+    assert (schema, routed_by) == ("issue", "rules")
+    assert conf == pytest.approx(1.0)
 
 
 def test_rule_score_at_strong_threshold_overrides(
         monkeypatch, empty_registry):
     """A best rules score of 4 fires the raw-score override: the top-scoring
-    schema wins with conf 1.0.
+    schema wins with conf 1.0, dict order beating active order on the tie.
 
     Load-bearing: ``routed_by == "rules"`` and ``schema == "commit"`` fail
-    if ``_STRONG_RULE_SCORE`` rises above 4 (the fall-through path, stubbed
-    to a non-active name, would yield the model's ``issue``). Together with
-    the below-threshold test this pins ``_STRONG_RULE_SCORE == 4``.
+    if ``_STRONG_RULE_SCORE`` rises above 4 (the tie-break path would yield
+    the active-order winner ``issue``). Together with the below-threshold
+    test this pins ``_STRONG_RULE_SCORE == 4``.
     """
-    monkeypatch.setattr(rules, "route_scores", lambda text: {"issue": 0, "commit": 4})
-    monkeypatch.setattr(rules, "route", lambda text: "ghost")
+    monkeypatch.setattr(
+        rules, "route_scores",
+        lambda text: {"commit": 4, "issue": 4, "log_event": 0})
     router = _FakeRouter(["issue", "commit"], [0.35, 0.30])
 
     schema, routed_by, conf = pipeline._route_with_confidence(router, "some text")

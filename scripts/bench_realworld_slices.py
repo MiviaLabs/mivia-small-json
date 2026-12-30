@@ -21,40 +21,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from mivia_small_json import bootstrap  # noqa: E402
-from mivia_small_json.diagnostic import register_diagnostic_schema  # noqa: E402
-from mivia_small_json.diff_comment import (  # noqa: E402
-    register_diff_and_review_schemas,
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from mivia_small_json.pipeline import classify, load_active_router  # noqa: E402
-from mivia_small_json.tool_call import (  # noqa: E402
-    register_no_tool_call_schema,
-    register_tool_call_schema,
-)
+
+from realworld_bars_table import ACCEPT  # noqa: E402
 
 SLICES = ROOT / "data" / "wild" / "realworld"
 REPORT = ROOT / "reports" / "benchmark-realworld-slices.md"
 
-# slice -> acceptable routed classes. `text` is the renamed no-tool/OOD
-# outcome of the retrained router (mm12); legacy `no_tool_call` still
-# exists in the 11-class map, so both credit as the no-tool outcome.
-ACCEPT = {
-    "issue-realworld-v2": {"issue"},
-    "post-commit": {"commit", "no_tool_call", "text"},
-    "chat-informal": {"no_tool_call", "text"},
-    "slack-snippets": {"no_tool_call", "text", "log_event"},
-    "fa-ar-ood-fa": {"no_tool_call", "text"},
-    "fa-ar-ood-ar": {"no_tool_call", "text"},
-    "long-log-dumps": {"log_event", "diagnostic"},
-}
-
 
 def main() -> int:
-    bootstrap.register_example_schemas()
-    register_tool_call_schema()
-    register_no_tool_call_schema()
-    register_diagnostic_schema()
-    register_diff_and_review_schemas()
+    # load_active_router boots the full shipped schema world itself
+    # (bootstrap.register_all_schemas); a separate register block here was
+    # redundant (audit A16).
     router = load_active_router()
 
     results = []

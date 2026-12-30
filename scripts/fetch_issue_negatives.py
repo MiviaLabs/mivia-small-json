@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fetch real ISSUES that mention pull requests — router hard negatives.
 
-Follow-up to Arm B (pr-router-negatives): after the
+Follow-up to Arm B (docs/specs/pr-router-negatives/spec.md): after the
 PR-training promotion, PR-looking issue statements route to
 `pull_request` (SWE-bench problems 98 -> 86). The fix is contrast, not
 thresholds: real issues from the SAME repos as the PR training data,

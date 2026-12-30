@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Calibrate a conformal false-fire budget for the tool-match guard.
 
-Ticket 10 of result-quality-improvement The guard's
+Ticket 10 of docs/specs/result-quality-improvement/spec.md. The guard's
 confidence curve is flat, so instead of hunting a threshold we fit one with a
 guarantee: conformal risk control (Angelopoulos et al., ICLR 2024,
 arXiv:2208.02814) picks the smallest accept threshold whose finite-sample

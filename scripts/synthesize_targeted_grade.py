@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate severity rows targeted at the model's measured failure clusters.
 
-Ticket 14 of `result-quality-improvement`. The failure
+Ticket 14 of `docs/specs/result-quality-improvement/spec.md`. The failure
 report on the frozen panel (`scripts/cluster_grade_failures.py`) shows two
 dominant clusters, not uniform noise:
 

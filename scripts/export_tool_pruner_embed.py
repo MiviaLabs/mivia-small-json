@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export the multilingual embedding tool-pruner (spec embed-tool-pruner).
+"""Export the multilingual embedding tool-pruner (spec docs/specs/embed-tool-pruner/spec.md).
 
 ZERO-SHOT arm: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
 (Apache-2.0), mean-pool + L2-normalize INSIDE the graph, fp32 ONNX export,
@@ -36,7 +36,6 @@ bytes are copied into models/.
 from __future__ import annotations
 
 import fcntl
-import hashlib
 import json
 import random
 import shutil
@@ -48,6 +47,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
+
+from mivia_small_json.integrity import sha256_file  # noqa: E402
 
 MODEL_ID = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 LICENSE = "apache-2.0"
@@ -67,14 +68,6 @@ EN_REQUEST = "What is the weather like in Paris today?"
 EN_WEATHER = "get_weather: Get the current weather forecast for a city."
 EN_DNA = "sequence_dna: Sequence a DNA molecule by its identifier."
 DE_REQUEST = "Wie ist das Wetter heute in Paris?"
-
-
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        while chunk := fh.read(1 << 20):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def write_sidecar(path: Path) -> None:
@@ -282,7 +275,7 @@ def main() -> int:
 
     meta = {
         "arm": "embed-tool-pruner (Tier-2, zero-shot)",
-        "spec": "embed-tool-pruner",
+        "spec": "docs/specs/embed-tool-pruner/spec.md",
         "model_id": MODEL_ID,
         "license": LICENSE,
         "lineage": ("sentence-transformers paraphrase-multilingual-"

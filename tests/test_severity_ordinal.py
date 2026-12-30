@@ -7,24 +7,11 @@ scope guards (candidate path, frozen panel, pre-registered bar).
 """
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
-
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-PROMOTED = ROOT / "models" / "severity-ordinal-int8.onnx"
+from _helpers import ROOT, load_script
 
-
-def _load():
-    spec = importlib.util.spec_from_file_location(
-        "train_severity_ordinal", ROOT / "scripts" / "train_severity_ordinal.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-M = _load()
+M = load_script("train_severity_ordinal")
 
 
 def test_quadratic_weighted_kappa_is_one_on_perfect_agreement():
@@ -111,6 +98,12 @@ def test_pre_registered_bar_is_the_stated_one():
 
 # (panel-strata gate retired on the public tree: the frozen register
 # panel is not redistributed; the private tree keeps the gate.)
+
+
+# --- the promoted artifact and its loader -----------------------------------
+
+PROMOTED = ROOT / "models" / "severity-ordinal-int8.onnx"
+
 
 def test_promoted_artifact_exists_matches_sidecar_and_manifest():
     import hashlib

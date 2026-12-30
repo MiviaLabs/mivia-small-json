@@ -104,7 +104,7 @@ pip install -e ".[training]"      # training extra (torch, transformers): GPU fi
 
 | Purpose | Command |
 |---|---|
-| Tests | `pytest -q` |
+| Tests | `python scripts/run_test_groups.py` (serial bounded groups; full-suite coverage via the inventory gate) |
 | Generate synthetic data | `python -m mivia_small_json.synth` |
 | Train the router (skops fallback) | `python -m mivia_small_json.train` |
 | Fine-tune + export the ONNX router | `python scripts/export_encoder_onnx.py` |
@@ -140,8 +140,8 @@ tests/                the suite; fixtures under tests/fixtures/
 
 ## Definition of done (every change)
 
-- Focused test files green in the loop; `pytest -q` green once before
-  commit, and CI green on the PR.
+- Focused test files green in the loop; `python scripts/run_test_groups.py`
+  green once before commit, and CI green on the PR.
 - When a bench is re-run: the record carries all six metrics and the
   grep/rules baseline comparison, plus the environment fingerprint
   (python / scikit-learn / skops / numpy versions + git SHA).

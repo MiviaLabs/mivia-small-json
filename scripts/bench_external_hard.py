@@ -25,16 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from mivia_small_json import bootstrap  # noqa: E402
-from mivia_small_json.diagnostic import register_diagnostic_schema  # noqa: E402
-from mivia_small_json.diff_comment import (  # noqa: E402
-    register_diff_and_review_schemas,
-)
 from mivia_small_json.pipeline import classify, load_active_router  # noqa: E402
-from mivia_small_json.tool_call import (  # noqa: E402
-    register_no_tool_call_schema,
-    register_tool_call_schema,
-)
 
 EXTERNAL = ROOT / "data" / "incoming" / "external"
 REPORT = ROOT / "reports" / "benchmark-external-ood.md"
@@ -80,11 +71,8 @@ def _rows(path: Path) -> list[str]:
 
 
 def main() -> int:
-    bootstrap.register_example_schemas()
-    register_tool_call_schema()
-    register_no_tool_call_schema()
-    register_diagnostic_schema()
-    register_diff_and_review_schemas()
+    # load_active_router boots the full shipped schema world itself; the
+    # register block was redundant (audit A16).
     router = load_active_router()
 
     results = []

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""zero-shot-select r1 ONE-SHOT bar matrix (zero-shot-select-r1/
+"""zero-shot-select r1 ONE-SHOT bar matrix (docs/specs/zero-shot-select-r1/
 spec.md; bars NEVER retuned): candidate vs shipped on identical surfaces,
 both loaded by EXPLICIT PATH (no loader defaults — the concurrent
 tool_match.py work must not touch these measurements).

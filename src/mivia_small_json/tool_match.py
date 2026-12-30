@@ -43,6 +43,7 @@ from pathlib import Path
 import numpy as np
 
 from . import integrity
+from .ort_runtime import cpu_session
 from .severity_head import (
     CANONICAL_SEVERITY_ANCHORS,
     coral_probability,
@@ -81,7 +82,7 @@ SEVERITY_TOKENIZER = ROOT / "models" / "severity-tokenizer.json"
 # trained reject option, not a bigger corpus.
 THRESHOLD = 0.6
 # The served truncation budget. Must equal the context the shipped artifact
-# was fine-tuned at (--max-len 256; tool-abstention): a
+# was fine-tuned at (--max-len 256; docs/specs/tool-abstention/spec.md): a
 # drift here truncates long pairs differently at serve time than the model
 # was trained to read.
 MAX_LEN = 256
@@ -285,7 +286,7 @@ def render_tool_fillability(tool: dict, request: str, catalogue=None) -> str:
 
 
 # ---------------------------------------------------------------------------
-# First-stage lexical prune (spec guard-serve-performance).
+# First-stage lexical prune (spec docs/specs/guard-serve-performance/spec.md).
 #
 # A deterministic BM25 over the catalogue's rendered spans ranks the tools
 # and the cross-encoder then scores only the top-k survivors — one
@@ -311,7 +312,7 @@ def render_tool_fillability(tool: dict, request: str, catalogue=None) -> str:
 # ranked beyond 37 anywhere in the corpus. k does NOT fix non-English
 # (lexical coverage, not budget) — that is the embed pruner's job.
 #
-# The embed BACKEND (embed-tool-pruner,
+# The embed BACKEND (docs/specs/embed-tool-pruner/spec.md,
 # MIVIA_GUARD_PRUNE_BACKEND=auto|bm25|embed) shares this seam, contract and
 # config; "auto" (the default) prefers it when its artifact loads. Its own
 # bars and default verdict live in that spec and
@@ -322,7 +323,7 @@ BM25_B = 0.75
 DEFAULT_PRUNE_K = 25
 PRUNE_ENV = "MIVIA_GUARD_PRUNE"
 PRUNE_K_ENV = "MIVIA_GUARD_PRUNE_K"
-# Prune backend selection (spec embed-tool-pruner):
+# Prune backend selection (spec docs/specs/embed-tool-pruner/spec.md):
 # "auto" = the multilingual embedding backend when its artifact loads,
 # the lexical BM25 otherwise; "bm25"/"embed" force one.
 PRUNE_BACKEND_ENV = "MIVIA_GUARD_PRUNE_BACKEND"
@@ -478,7 +479,7 @@ _DEFAULT_PRUNER = LexicalToolPruner()
 
 
 # ---------------------------------------------------------------------------
-# Tier-2 embedding prune backend (spec embed-tool-pruner).
+# Tier-2 embedding prune backend (spec docs/specs/embed-tool-pruner/spec.md).
 #
 # The lexical backend failed its binding agreement bars on large catalogues
 # (EN N=200 98.74% CALL-conditioned; non-English 67-89%) because BM25 is
@@ -630,7 +631,7 @@ def _build_embed_pruner() -> "EmbeddingToolPruner | None":
             return None
         from tokenizers import Tokenizer
 
-        session = _cpu_session(EMBED_PRUNER_MODEL)
+        session = cpu_session(EMBED_PRUNER_MODEL)
         tokenizer = Tokenizer.from_file(str(EMBED_PRUNER_TOKENIZER))
         tokenizer.enable_truncation(max_length=EMBED_PRUNER_MAX_LEN)
         tokenizer.no_padding()
@@ -640,9 +641,51 @@ def _build_embed_pruner() -> "EmbeddingToolPruner | None":
         return None
 
 
+class _Once:
+    """Double-checked flag-last one-shot gate for process-singleton loaders.
+
+    Every head in this module (guard, select-rank head, intent heads,
+    severity heads, gates, calibrators, embed pruner) and the span-fill
+    scorer repeats the same concurrency protocol: a lock-free
+    ``_X_LOADED`` read, a re-check under ``_X_LOCK``, and the loaded flag
+    set LAST so a concurrent reader never observes ``loaded=True`` with the
+    value still unset. The protocol lives here once; each head supplies a
+    factory plus one line.
+
+    The module globals stay the stored state — ``is_loaded()`` reads the
+    ``_X_LOADED`` flag and ``factory()`` assigns ``_X``/``_X_LOADED`` with
+    the flag last — so an external ``_X_LOADED = False`` reset (the
+    guard/select/span-fill tests and ``scripts/bench_guard_latency.py``)
+    still forces a rebuild. ``_Once`` itself holds only the lock.
+
+    Deliberate non-migrations (documented at their sites): ``load_grade_
+    matcher`` caches only success, and ``load_severity_ordinal`` bypasses
+    the cache for an explicit ``path``.
+    """
+
+    __slots__ = ("_lock",)
+
+    def __init__(self, lock) -> None:
+        self._lock = lock
+
+    def run(self, is_loaded, factory) -> bool:
+        """Run ``factory()`` once unless ``is_loaded()`` already holds.
+
+        ``factory()`` assigns the module globals with the loaded flag
+        last. Returns True when ``factory()`` ran.
+        """
+        if not is_loaded():
+            with self._lock:
+                if not is_loaded():
+                    factory()
+                    return True
+        return False
+
+
 _EMBED_PRUNER: "EmbeddingToolPruner | None" = None
 _EMBED_PRUNER_LOADED = False
 _EMBED_PRUNER_LOCK = threading.Lock()
+_EMBED_PRUNER_ONCE = _Once(_EMBED_PRUNER_LOCK)
 
 
 def load_embed_pruner() -> "EmbeddingToolPruner | None":
@@ -654,14 +697,16 @@ def load_embed_pruner() -> "EmbeddingToolPruner | None":
     pair to re-load.
     """
     global _EMBED_PRUNER, _EMBED_PRUNER_LOADED
-    if not _EMBED_PRUNER_LOADED:
-        with _EMBED_PRUNER_LOCK:
-            if not _EMBED_PRUNER_LOADED:
-                _EMBED_PRUNER = _build_embed_pruner()
-                # Flag LAST (sibling-singleton order): a concurrent reader
-                # checks the flag outside the lock and must never observe
-                # loaded=True with _EMBED_PRUNER still unset.
-                _EMBED_PRUNER_LOADED = True
+
+    def _build():
+        global _EMBED_PRUNER, _EMBED_PRUNER_LOADED
+        _EMBED_PRUNER = _build_embed_pruner()
+        # Flag LAST (sibling-singleton order): a concurrent reader
+        # checks the flag outside the lock and must never observe
+        # loaded=True with _EMBED_PRUNER still unset.
+        _EMBED_PRUNER_LOADED = True
+
+    _EMBED_PRUNER_ONCE.run(lambda: _EMBED_PRUNER_LOADED, _build)
     return _EMBED_PRUNER
 
 
@@ -690,14 +735,14 @@ def _prune_candidates(request: str, tools: list[dict],
 
     Zero-lexical-overlap is one more None path for the BM25 backend
     (multilingual prune-recall measurement, spec
-    guard-serve-performance Further Notes): a request
+    docs/specs/guard-serve-performance/spec.md Further Notes): a request
     whose tokens share NO vocabulary with any tool span — the CJK/non-Latin
     case — leaves the lexical stage without signal (every span scores 0.0
     and the survivors degenerate to the first k catalogue entries, an
     arbitrary prune). The stage is skipped and the full catalogue is
     scored, silently like every other fallback.
 
-    The embedding backend (spec embed-tool-pruner) has
+    The embedding backend (spec docs/specs/embed-tool-pruner/spec.md) has
     the analogous degenerate-embedding skip: a request whose embedding is
     all-zero carries no direction, so its cosine ranking would be
     arbitrary. ``"auto"`` resolves to embed-when-loadable/bm25-otherwise;
@@ -890,7 +935,7 @@ def validate_fillability(tool: dict, request: str) -> tuple[bool, str, list[str]
 
 
 # The decision-layer veto's numeric-parameter heuristic (spec
-# fillability-veto-guard §2.1): name hints count only when
+# docs/specs/fillability-veto-guard/spec.md §2.1): name hints count only when
 # the declared type is not string/boolean/object/array — "count" inside
 # "country" and "val" inside "festival" must not veto a string parameter.
 _VETO_NUM_NAME = ("number", "num", "count", "amount", "price", "val",
@@ -1114,6 +1159,10 @@ def rps_tier_set(scores, quantile: float) -> list[int]:
     nonconformity function yields median-centred contiguous prediction sets by
     construction. ``quantile`` is a measured calibration quantile over RPS
     values (scripts/calibrate_grade_sets.py), not a probability.
+
+    Instrument: used by scripts/calibrate_rps_sets.py and
+    tests/test_zero_shot_primitives.py, not on the serving path (the shipped
+    decode uses ``aps_tier_set``).
     """
     if not scores:
         return []
@@ -1187,6 +1236,9 @@ def pnorm_confidence(logits, p: float = 2.0) -> float:
     of many classifiers, consistently under distribution shift, with no
     retraining. It is a ranking/threshold score, not a probability: equal
     logits score ``k ** (-1/p)`` and an all-zero vector scores 0.
+
+    Instrument: used by scripts/bench_confidence_estimator.py and
+    tests/test_tool_match.py, not on the serving path.
     """
     arr = np.asarray(logits, dtype=np.float64)
     norm = float(np.linalg.norm(arr, ord=p))
@@ -1208,6 +1260,9 @@ def fit_risk_threshold(scores, labels, alpha: float) -> float:
     risk is ``n/(n+1) * mean(loss) + 1/(n+1)``; the loss falls as ``lambda``
     rises, so the smallest ``lambda`` that meets the budget keeps the most
     coverage. Returns 1.0 when no threshold meets it.
+
+    Instrument: used by scripts/calibrate_guard_risk.py and
+    tests/test_tool_match.py, not on the serving path.
     """
     s = np.asarray(scores, dtype=np.float64)
     y = np.asarray(labels, dtype=np.int64)
@@ -1283,14 +1338,25 @@ class BaseToolMatcher:
         """Public interface for evaluating a (request, tool) pair."""
         return self._score(request, tool)
 
-    def best_match(self, text: str) -> tuple[dict | None, float]:
+    def best_match(self, text: str,
+                   parsed: "tuple[list[dict] | None, str] | None" = None
+                   ) -> tuple[dict | None, float]:
         """Highest scoring tool dict and its match probability.
 
         Returns (best_tool_dict, score). When not a catalogue, returns (None, 1.0).
         When an empty catalogue — or a catalogue whose request side parsed to
         empty — returns (None, 0.0).
+
+        ``parsed`` (audit B4): an optional pre-computed
+        ``parse_catalogue_raw(text)`` pair so a caller that already parsed the
+        catalogue (the pipeline's tool_call branch) does not regex-scan and
+        ``json.loads`` it a second time. ``None`` (default) parses here — the
+        one-arg public behavior is unchanged for every existing caller. The
+        blank-request early return still reads ``text`` itself, so the
+        not-a-catalogue / blank-request matrix is identical on both paths.
         """
-        tools, request = parse_catalogue_raw(text)
+        tools, request = parsed if parsed is not None \
+            else parse_catalogue_raw(text)
         if not request:
             # A catalogue whose request side is empty/whitespace can never
             # call anything: score 0.0 so the guard abstains (it used to
@@ -1590,6 +1656,9 @@ class ToolMatcher(BaseToolMatcher):
 
         Callers that want a second confidence estimator (e.g.
         ``pnorm_confidence``) take it from these, so no extra inference runs.
+
+        Instrument: used by scripts/bench_confidence_estimator.py, not on
+        the serving path.
         """
         outputs = self.sess.run(None, self._feed(request, tool))
         return [float(x) for x in outputs[0][0]]
@@ -1613,13 +1682,13 @@ class SplitToolMatcher(BaseToolMatcher):
     parameters are absent from the request abstains regardless of score —
     the ``no_tool_needed`` quadrant the cross-encoder is near-blind to
     (6.9% -> 97.7% catalogue abstention, spec
-    fillability-veto-guard). Pair-level and ranking
+    docs/specs/fillability-veto-guard/spec.md). Pair-level and ranking
     primitives are untouched.
 
     An optional first-stage prune (:class:`PruneConfig`, default off)
     narrows the catalogue the gate scans BEFORE scoring — the survivors
     only; the veto composes after the survivor argmax exactly as shipped
-    (spec guard-serve-performance).
+    (spec docs/specs/guard-serve-performance/spec.md).
     """
 
     def __init__(self, gate: "ToolMatcher", rank: BaseToolMatcher,
@@ -1636,8 +1705,14 @@ class SplitToolMatcher(BaseToolMatcher):
     def _score_raw(self, request: str, tool: str) -> float:
         return self.rank._score_raw(request, tool)
 
-    def best_match(self, text: str):
-        tools, request = parse_catalogue_raw(text)
+    def best_match(self, text: str,
+                   parsed: "tuple[list[dict] | None, str] | None" = None):
+        """The split catalogue decision, with the same optional pre-parsed
+        pair as the base scan (audit B4): ``parsed`` skips the internal
+        ``parse_catalogue_raw`` when the caller already parsed the catalogue;
+        ``None`` (default) parses here exactly as before."""
+        tools, request = parsed if parsed is not None \
+            else parse_catalogue_raw(text)
         if not request:
             # Same early-return matrix as the base scan (the blank-request
             # abstention and the not-a-catalogue pass-through).
@@ -1670,25 +1745,8 @@ class SplitToolMatcher(BaseToolMatcher):
     def score_pair(self, request: str, tool: str) -> float:
         return self.gate._score(request, tool)
 
-    def sub_scores(self, request: str, tool: dict) -> tuple[float, float]:
-        """(gate, rank) probabilities for one (request, tool) pair, ungated.
-
-        ``tool`` is the raw tool dict: the gate reads its fillability span,
-        the rank artifact the plain name+description span it was trained on.
-        Neither sub-score passes the gate's SelectiveNet collapse (a
-        selection < 0.50 hard-zeroes the pair); this exposes the soft
-        probabilities underneath. The composition arm built on it was
-        FALSIFIED — no composition beats the shipped collapsed gate at the
-        95% retention floor — see reports/tool-match-composition.md. No
-        shipped decision changes: ``best_match``/``best_score``/
-        ``score_pair`` keep reading the collapsed gate score.
-        """
-        gate_span = self.gate._span(tool, request, [tool])
-        return (self.gate._score_raw(request, gate_span),
-                self.rank._score_raw(request, render_tool(tool)))
-
     def select(self, *args, **kwargs):
-        # OWNER WIRING DECREE 2026-10-11 (zero-shot-select-r2/
+        # OWNER WIRING DECREE 2026-10-11 (docs/specs/zero-shot-select-r2/
         # spec.md): the wired select-rank head serves the selection surface.
         # The guard's rank head is the degrade path — missing/failed-sha
         # bytes, or the MIVIA_SELECT_RANK_HEAD=legacy rollback flag. Only
@@ -1786,6 +1844,7 @@ class CascadedToolMatcher(BaseToolMatcher):
 _GUARD = None
 _GUARD_LOADED = False
 _GUARD_LOCK = threading.Lock()
+_GUARD_ONCE = _Once(_GUARD_LOCK)
 
 # QW-C (2026-10-09): Platt calibrator + conformal abstain threshold for the
 # select() confidence. Loaded lazily, bound to the rank artifact sha; a
@@ -1793,6 +1852,7 @@ _GUARD_LOCK = threading.Lock()
 _SELECT_CAL = None
 _SELECT_CAL_LOADED = False
 _SELECT_CAL_LOCK = threading.Lock()
+_SELECT_CAL_ONCE = _Once(_SELECT_CAL_LOCK)
 
 # Owner re-registration 2026-10-09 (QW-C: measured 11.43% on the reserve).
 SELECT_ABSTAIN_ALPHA = 0.12
@@ -1804,9 +1864,11 @@ def _meta_verified(meta_path: Path) -> bool:
     """True when a decision meta json passes its sha256 sidecar.
 
     A present sidecar must match (a tampered/stale meta must never feed a
-    decision threshold); a MISSING sidecar is tolerated so non-shipped/dev
-    artifacts keep loading — matching the house verified() refusal
-    semantics for everything else (malformed sidecar -> refuse).
+    decision threshold); a MISSING sidecar is tolerated HERE so
+    non-shipped/dev artifacts keep loading — a deliberate looseness this
+    function does not share with the artifact loaders, whose
+    ``integrity.verified`` refuses a missing sidecar outright. A malformed
+    (present but unreadable/mismatched) sidecar is refused in both.
     """
     sidecar = meta_path.parent / (meta_path.name + ".sha256")
     expected, problem = integrity.expected_digest(sidecar)
@@ -1817,6 +1879,31 @@ def _meta_verified(meta_path: Path) -> bool:
     if not meta_path.is_file():
         return False
     return integrity.digests_match(integrity.sha256_file(meta_path), expected)
+
+
+def _parse_tau_by_k(meta):
+    """Parse the many-band ``tau_by_k`` registration from a calibrator meta.
+
+    Returns a sorted tuple of ``(k, tau)`` pairs, or None when the meta
+    carries no band registration (legacy meta) or a point fails to parse
+    (malformed registration degrades to the pre-band contract, never a
+    crash). Shared by both select calibrators so the band format has one
+    definition.
+    """
+    tau_by_k = None
+    many = (meta.get("bands") or {}).get("many") or {}
+    points = many.get("tau_by_k")
+    if isinstance(points, list) and points:
+        parsed = []
+        for pt in points:
+            try:
+                parsed.append((int(pt["k"]), float(pt["tau"])))
+            except (TypeError, ValueError, KeyError):
+                parsed = None
+                break
+        if parsed:
+            tau_by_k = tuple(sorted(parsed))
+    return tau_by_k
 
 
 def load_select_calibrator():
@@ -1851,56 +1938,41 @@ def load_select_calibrator():
         head = load_select_rank_head()
         if head is not None:
             return load_select_rank_calibrator()
-    if not _SELECT_CAL_LOADED:
-        with _SELECT_CAL_LOCK:
-            if not _SELECT_CAL_LOADED:
-                try:
-                    import json
 
-                    # The meta pins tau, a decision threshold: verify its
-                    # digest like the .skops body before reading it.
-                    if not _meta_verified(_SELECT_CAL_META):
-                        _warn("select calibrator meta failed its sha256 "
-                              "check; serving raw confidence")
-                    else:
-                        meta = json.loads(_SELECT_CAL_META.read_text())
-                        if meta.get("rank_sha256") != integrity.sha256_file(
-                                DEFAULT_MODEL):
-                            _warn("select calibrator stale (rank sha mismatch); "
-                                  "serving raw confidence")
-                        else:
-                            from .extract_learned import _load_skops_verified
+    def _build():
+        global _SELECT_CAL, _SELECT_CAL_LOADED
+        try:
+            import json
 
-                            lr = _load_skops_verified(_SELECT_CAL_MODEL,
-                                                      "select calibrator")
-                            if lr is not None:
-                                tau_by_k = None
-                                many = (meta.get("bands") or {}).get("many") \
-                                    or {}
-                                points = many.get("tau_by_k")
-                                if isinstance(points, list) and points:
-                                    parsed = []
-                                    for pt in points:
-                                        try:
-                                            parsed.append(
-                                                (int(pt["k"]),
-                                                 float(pt["tau"])))
-                                        except (TypeError, ValueError,
-                                                KeyError):
-                                            parsed = None
-                                            break
-                                    if parsed:
-                                        tau_by_k = tuple(
-                                            sorted(parsed))
-                                _SELECT_CAL = (lr, float(meta["tau"]),
-                                               tau_by_k)
-                except Exception as exc:
-                    _warn(f"select calibrator unavailable "
-                          f"({type(exc).__name__}: {exc})")
-                # Flag LAST (sibling-singleton order): a concurrent reader
-                # checks the flag outside the lock and must never observe
-                # loaded=True with _SELECT_CAL still unset.
-                _SELECT_CAL_LOADED = True
+            # The meta pins tau, a decision threshold: verify its
+            # digest like the .skops body before reading it.
+            if not _meta_verified(_SELECT_CAL_META):
+                _warn("select calibrator meta failed its sha256 "
+                      "check; serving raw confidence")
+            else:
+                meta = json.loads(_SELECT_CAL_META.read_text())
+                if meta.get("rank_sha256") != integrity.sha256_file(
+                        DEFAULT_MODEL):
+                    _warn("select calibrator stale (rank sha mismatch); "
+                          "serving raw confidence")
+                else:
+                    from .extract_learned import _load_skops_verified
+
+                    lr = _load_skops_verified(_SELECT_CAL_MODEL,
+                                              "select calibrator")
+                    if lr is not None:
+                        tau_by_k = _parse_tau_by_k(meta)
+                        _SELECT_CAL = (lr, float(meta["tau"]),
+                                       tau_by_k)
+        except Exception as exc:
+            _warn(f"select calibrator unavailable "
+                  f"({type(exc).__name__}: {exc})")
+        # Flag LAST (sibling-singleton order): a concurrent reader
+        # checks the flag outside the lock and must never observe
+        # loaded=True with _SELECT_CAL still unset.
+        _SELECT_CAL_LOADED = True
+
+    _SELECT_CAL_ONCE.run(lambda: _SELECT_CAL_LOADED, _build)
     return _SELECT_CAL
 
 
@@ -1959,7 +2031,7 @@ def calibrate_select_confidence(raw_confidence: float) -> float:
 
 # ---------------------------------------------------------------------------
 # The wired zero-shot select-rank head (OWNER WIRING DECREE 2026-10-11,
-# zero-shot-select-r2). The r2 candidate rank head
+# docs/specs/zero-shot-select-r2/spec.md). The r2 candidate rank head
 # (sha 2db0d0ae...) ships BESIDE the guard as models/select-rank-int8.onnx
 # and serves the SELECTION surface only — SplitToolMatcher.select (hence
 # matcher.select() and POST /v1/select). The guard chain is byte-identical
@@ -1979,9 +2051,11 @@ _SELECT_RANK_CAL_META = ROOT / "models" / "select-rank-calibration-meta.json"
 _SELECT_RANK_HEAD: "ToolMatcher | None" = None
 _SELECT_RANK_HEAD_LOADED = False
 _SELECT_RANK_HEAD_LOCK = threading.Lock()
+_SELECT_RANK_HEAD_ONCE = _Once(_SELECT_RANK_HEAD_LOCK)
 _SELECT_RANK_CAL = None
 _SELECT_RANK_CAL_LOADED = False
 _SELECT_RANK_CAL_LOCK = threading.Lock()
+_SELECT_RANK_CAL_ONCE = _Once(_SELECT_RANK_CAL_LOCK)
 
 
 def select_rank_legacy() -> bool:
@@ -2005,19 +2079,27 @@ def load_select_rank_head() -> "ToolMatcher | None":
     load trade every sibling singleton makes.
     """
     global _SELECT_RANK_HEAD, _SELECT_RANK_HEAD_LOADED
-    if not select_rank_legacy() and not _SELECT_RANK_HEAD_LOADED:
-        with _SELECT_RANK_HEAD_LOCK:
-            if not select_rank_legacy() and not _SELECT_RANK_HEAD_LOADED:
-                m = load_single_matcher(
-                    SELECT_RANK_MODEL, tokenizer_path=SELECT_RANK_TOKENIZER)
-                if m is None:
-                    _warn("select-rank head not loadable "
-                          f"({SELECT_RANK_MODEL.name}); select() serves the "
-                          "guard rank head (pre-decree surface)")
-                # Flag LAST (sibling-singleton order — a concurrent reader
-                # checks the flag outside the lock).
-                _SELECT_RANK_HEAD = m
-                _SELECT_RANK_HEAD_LOADED = True
+
+    def _build():
+        global _SELECT_RANK_HEAD, _SELECT_RANK_HEAD_LOADED
+        if select_rank_legacy():
+            return
+        m = load_single_matcher(
+            SELECT_RANK_MODEL, tokenizer_path=SELECT_RANK_TOKENIZER)
+        if m is None:
+            _warn("select-rank head not loadable "
+                  f"({SELECT_RANK_MODEL.name}); select() serves the "
+                  "guard rank head (pre-decree surface)")
+        # Flag LAST (sibling-singleton order — a concurrent reader
+        # checks the flag outside the lock).
+        _SELECT_RANK_HEAD = m
+        _SELECT_RANK_HEAD_LOADED = True
+
+    # The legacy rollback reads the env here (and the factory re-checks
+    # it inside the lock, as the old inner check did): a rollback flip is
+    # a restart event, never a live switch.
+    _SELECT_RANK_HEAD_ONCE.run(
+        lambda: select_rank_legacy() or _SELECT_RANK_HEAD_LOADED, _build)
     return _SELECT_RANK_HEAD
 
 
@@ -2033,53 +2115,38 @@ def load_select_rank_calibrator():
     -calibration failure the sha pin exists to prevent.
     """
     global _SELECT_RANK_CAL, _SELECT_RANK_CAL_LOADED
-    if not _SELECT_RANK_CAL_LOADED:
-        with _SELECT_RANK_CAL_LOCK:
-            if not _SELECT_RANK_CAL_LOADED:
-                try:
-                    import json
 
-                    if not _meta_verified(_SELECT_RANK_CAL_META):
-                        _warn("select-rank calibrator meta failed its sha256 "
-                              "check; serving raw confidence")
-                    else:
-                        meta = json.loads(_SELECT_RANK_CAL_META.read_text())
-                        if meta.get("rank_sha256") != integrity.sha256_file(
-                                SELECT_RANK_MODEL):
-                            _warn("select-rank calibrator stale (head sha "
-                                  "mismatch); serving raw confidence")
-                        else:
-                            from .extract_learned import _load_skops_verified
+    def _build():
+        global _SELECT_RANK_CAL, _SELECT_RANK_CAL_LOADED
+        try:
+            import json
 
-                            lr = _load_skops_verified(
-                                _SELECT_RANK_CAL_MODEL,
-                                "select-rank calibrator")
-                            if lr is not None:
-                                tau_by_k = None
-                                many = (meta.get("bands") or {}).get("many") \
-                                    or {}
-                                points = many.get("tau_by_k")
-                                if isinstance(points, list) and points:
-                                    parsed = []
-                                    for pt in points:
-                                        try:
-                                            parsed.append(
-                                                (int(pt["k"]),
-                                                 float(pt["tau"])))
-                                        except (TypeError, ValueError,
-                                                KeyError):
-                                            parsed = None
-                                            break
-                                    if parsed:
-                                        tau_by_k = tuple(
-                                            sorted(parsed))
-                                _SELECT_RANK_CAL = (lr, float(meta["tau"]),
-                                                    tau_by_k)
-                except Exception as exc:
-                    _warn(f"select-rank calibrator unavailable "
-                          f"({type(exc).__name__}: {exc})")
-                # Flag LAST (sibling-singleton order).
-                _SELECT_RANK_CAL_LOADED = True
+            if not _meta_verified(_SELECT_RANK_CAL_META):
+                _warn("select-rank calibrator meta failed its sha256 "
+                      "check; serving raw confidence")
+            else:
+                meta = json.loads(_SELECT_RANK_CAL_META.read_text())
+                if meta.get("rank_sha256") != integrity.sha256_file(
+                        SELECT_RANK_MODEL):
+                    _warn("select-rank calibrator stale (head sha "
+                          "mismatch); serving raw confidence")
+                else:
+                    from .extract_learned import _load_skops_verified
+
+                    lr = _load_skops_verified(
+                        _SELECT_RANK_CAL_MODEL,
+                        "select-rank calibrator")
+                    if lr is not None:
+                        tau_by_k = _parse_tau_by_k(meta)
+                        _SELECT_RANK_CAL = (lr, float(meta["tau"]),
+                                            tau_by_k)
+        except Exception as exc:
+            _warn(f"select-rank calibrator unavailable "
+                  f"({type(exc).__name__}: {exc})")
+        # Flag LAST (sibling-singleton order).
+        _SELECT_RANK_CAL_LOADED = True
+
+    _SELECT_RANK_CAL_ONCE.run(lambda: _SELECT_RANK_CAL_LOADED, _build)
     return _SELECT_RANK_CAL
 
 
@@ -2106,33 +2173,17 @@ def _get_guard():
     loser from building a second one.
     """
     global _GUARD, _GUARD_LOADED
-    if not _GUARD_LOADED:
-        with _GUARD_LOCK:
-            if not _GUARD_LOADED:
-                _GUARD = load_matcher()
-                _GUARD_LOADED = True
+
+    def _build():
+        global _GUARD, _GUARD_LOADED
+        _GUARD = load_matcher()
+        # Flag LAST (sibling-singleton order): a concurrent reader
+        # checks the flag outside the lock and must never observe
+        # loaded=True with _GUARD still unset.
+        _GUARD_LOADED = True
+
+    _GUARD_ONCE.run(lambda: _GUARD_LOADED, _build)
     return _GUARD
-
-
-def _cpu_session(path: Path):
-    """int8 ONNX session with the shipped CPU thread budget.
-
-    One place for the session options so every artifact (guard, grade,
-    ordinal severity) reads with the same thread budget. The CPU memory
-    arena gate is shared with the router (``ort_runtime.session_options``):
-    by default the arena stays on, matching the ORT default.
-    """
-    import onnxruntime as ort
-
-    from .ort_runtime import session_options
-
-    opts = session_options()
-    opts.intra_op_num_threads = min(4, os.cpu_count() or 1)
-    opts.inter_op_num_threads = 1
-    opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-    return ort.InferenceSession(
-        str(path), sess_options=opts, providers=["CPUExecutionProvider"]
-    )
 
 
 def load_single_matcher(
@@ -2164,7 +2215,7 @@ def load_single_matcher(
             return None
         from tokenizers import Tokenizer
 
-        session = _cpu_session(p)
+        session = cpu_session(p)
         tokenizer = Tokenizer.from_file(str(tok_p))
         tokenizer.enable_truncation(max_length=max_len or MAX_LEN)
         tokenizer.enable_padding(length=None)
@@ -2195,7 +2246,7 @@ def _tier1_candidates() -> list[Path]:
 
     The shipped chain is the split (gate ``tool-match-gate-int8.onnx`` + rank
     ``tool-match-int8.onnx``). The former tier-1/tier-2 cascade probes were
-    removed (spec fillability-veto-guard §2.2): the
+    removed (spec docs/specs/fillability-veto-guard/spec.md §2.2): the
     cascade artifacts were never shipped, the cascade is strictly dominated
     by the split (79.5% @ 92.9% vs 83.5% @ 95.1% — it breaches the retention
     floor), and probing committed paths for nonexistent artifacts made
@@ -2224,7 +2275,7 @@ def load_matcher(
     decision + veto) over rank ``tool-match-int8.onnx``. A tier-2 deep
     matcher attaches only when the caller passes ``tier2=Tier2Spec(path=…)``
     explicitly — there is no auto-probe (spec
-    fillability-veto-guard §2.2).
+    docs/specs/fillability-veto-guard/spec.md §2.2).
 
     ``prune``: first-stage prune config for the catalogue decision. ``None``
     reads the environment ONCE here (guard construction: MIVIA_GUARD_PRUNE /
@@ -2308,9 +2359,11 @@ INTENT_RANK_MUL_TOKENIZER = ROOT / "models" / "intent-rank-mul-tokenizer.json"
 _INTENT_RANK: ToolMatcher | None = None
 _INTENT_RANK_LOADED = False
 _INTENT_RANK_LOCK = threading.Lock()
+_INTENT_RANK_ONCE = _Once(_INTENT_RANK_LOCK)
 _INTENT_RANK_MUL: ToolMatcher | None = None
 _INTENT_RANK_MUL_LOADED = False
 _INTENT_RANK_MUL_LOCK = threading.Lock()
+_INTENT_RANK_MUL_ONCE = _Once(_INTENT_RANK_MUL_LOCK)
 
 # English-profile dispatch, deterministic and heuristic on purpose
 # (a trained gate can replace it without touching the contract). The
@@ -2377,29 +2430,35 @@ def _prefers_multilingual(text: str) -> bool:
 def load_intent_rank() -> ToolMatcher | None:
     """Sha-verified English intent-rank head, or None (never raises)."""
     global _INTENT_RANK, _INTENT_RANK_LOADED
-    if not _INTENT_RANK_LOADED:
-        with _INTENT_RANK_LOCK:
-            if not _INTENT_RANK_LOADED:
-                m = load_single_matcher(
-                    INTENT_RANK_MODEL, tokenizer_path=INTENT_RANK_TOKENIZER)
-                # Flag LAST (sibling-singleton order — a concurrent reader
-                # checks the flag outside the lock).
-                _INTENT_RANK = m
-                _INTENT_RANK_LOADED = True
+
+    def _build():
+        global _INTENT_RANK, _INTENT_RANK_LOADED
+        m = load_single_matcher(
+            INTENT_RANK_MODEL, tokenizer_path=INTENT_RANK_TOKENIZER)
+        # Flag LAST (sibling-singleton order — a concurrent reader
+        # checks the flag outside the lock).
+        _INTENT_RANK = m
+        _INTENT_RANK_LOADED = True
+
+    _INTENT_RANK_ONCE.run(lambda: _INTENT_RANK_LOADED, _build)
     return _INTENT_RANK
 
 
 def load_intent_rank_mul() -> ToolMatcher | None:
     """Sha-verified multilingual intent-rank head, or None (never raises)."""
     global _INTENT_RANK_MUL, _INTENT_RANK_MUL_LOADED
-    if not _INTENT_RANK_MUL_LOADED:
-        with _INTENT_RANK_MUL_LOCK:
-            if not _INTENT_RANK_MUL_LOADED:
-                m = load_single_matcher(
-                    INTENT_RANK_MUL_MODEL,
-                    tokenizer_path=INTENT_RANK_MUL_TOKENIZER)
-                _INTENT_RANK_MUL = m
-                _INTENT_RANK_MUL_LOADED = True
+
+    def _build():
+        global _INTENT_RANK_MUL, _INTENT_RANK_MUL_LOADED
+        m = load_single_matcher(
+            INTENT_RANK_MUL_MODEL,
+            tokenizer_path=INTENT_RANK_MUL_TOKENIZER)
+        # Flag LAST (sibling-singleton order — a concurrent reader
+        # checks the flag outside the lock).
+        _INTENT_RANK_MUL = m
+        _INTENT_RANK_MUL_LOADED = True
+
+    _INTENT_RANK_MUL_ONCE.run(lambda: _INTENT_RANK_MUL_LOADED, _build)
     return _INTENT_RANK_MUL
 
 
@@ -2467,6 +2526,9 @@ def load_grade_matcher(path: Path | str | None = None) -> ToolMatcher | None:
                 # Cache only a SUCCESS: a failed load (explicit dev path,
                 # missing artifact) must not permanently disable the grade
                 # path — the next call retries, including the default path.
+                # Deliberate _Once non-migration (audit A3): negative
+                # results are NOT cached here, so this loader keeps its
+                # own success-only flag protocol.
                 if _GRADE_MATCHER is not None:
                     _GRADE_LOADED = True
     return _GRADE_MATCHER
@@ -2560,7 +2622,7 @@ def _build_severity_ordinal(path, tokenizer_path, max_len):
             return None
         from tokenizers import Tokenizer
 
-        session = _cpu_session(p)
+        session = cpu_session(p)
         tokenizer = Tokenizer.from_file(str(tok_p))
         tokenizer.enable_truncation(
             max_length=max_len or SEVERITY_ORDINAL_MAX_LEN)
@@ -2583,7 +2645,9 @@ def load_severity_ordinal(
     ``models/severity-tokenizer.json`` copy (SEVERITY_TOKENIZER), NOT the
     router's vocab — the phase-0 decoupling keeps every head's vocabulary
     independent of the router backbone. An explicit ``path`` bypasses the
-    cache (for measurement and tests).
+    cache (for measurement and tests) — that bypass is a deliberate _Once
+    non-migration (audit A3): only the default-path negative cache uses
+    the shared protocol.
     """
     global _SEVERITY_ORDINAL, _SEVERITY_ORDINAL_LOADED
     if path is not None:
@@ -2618,16 +2682,20 @@ _REGISTER_GATE = None
 _REGISTER_GATE_TAU: float | None = None
 _REGISTER_GATE_LOADED = False
 _REGISTER_GATE_LOCK = threading.Lock()
+_REGISTER_GATE_ONCE = _Once(_REGISTER_GATE_LOCK)
 _SEVERITY_SPECIALIST: "SeverityOrdinalHead | None" = None
 _SEVERITY_SPECIALIST_LOADED = False
 _SEVERITY_SPECIALIST_LOCK = threading.Lock()
+_SEVERITY_SPECIALIST_ONCE = _Once(_SEVERITY_SPECIALIST_LOCK)
 _SEVERITY_DE = None
 _SEVERITY_DE_LOADED = False
 _SEVERITY_DE_LOCK = threading.Lock()
+_SEVERITY_DE_ONCE = _Once(_SEVERITY_DE_LOCK)
 _LANG_GATE = None
 _LANG_GATE_TAU = None
 _LANG_GATE_LOADED = False
 _LANG_GATE_LOCK = threading.Lock()
+_LANG_GATE_ONCE = _Once(_LANG_GATE_LOCK)
 
 
 def load_register_gate() -> tuple["object | None", float | None]:
@@ -2636,41 +2704,47 @@ def load_register_gate() -> tuple["object | None", float | None]:
     Never raises; callers degrade to the shipped ordinal head.
     """
     global _REGISTER_GATE, _REGISTER_GATE_TAU, _REGISTER_GATE_LOADED
-    if not _REGISTER_GATE_LOADED:
-        with _REGISTER_GATE_LOCK:
-            if not _REGISTER_GATE_LOADED:
-                from .extract_learned import _load_skops_verified
 
-                gate = _load_skops_verified(REGISTER_GATE_MODEL,
-                                            "register gate")
-                tau: float | None = None
-                if gate is not None and REGISTER_GATE_META.is_file() \
-                        and _meta_verified(REGISTER_GATE_META):
-                    try:
-                        meta = json.loads(REGISTER_GATE_META.read_text())
-                        # type() guard: a valid-JSON non-dict (null, [], "…")
-                        # makes ["tau"] raise TypeError, which must degrade
-                        # to (None, None) like every other failure.
-                        if type(meta) is dict:
-                            tau = float(meta["tau"])
-                    except (ValueError, KeyError, TypeError, OSError):
-                        tau = None
-                if tau is None:
-                    gate = None
-                _REGISTER_GATE, _REGISTER_GATE_TAU = gate, tau
-                _REGISTER_GATE_LOADED = True
+    def _build():
+        global _REGISTER_GATE, _REGISTER_GATE_TAU, _REGISTER_GATE_LOADED
+        from .extract_learned import _load_skops_verified
+
+        gate = _load_skops_verified(REGISTER_GATE_MODEL,
+                                    "register gate")
+        tau: float | None = None
+        if gate is not None and REGISTER_GATE_META.is_file() \
+                and _meta_verified(REGISTER_GATE_META):
+            try:
+                meta = json.loads(REGISTER_GATE_META.read_text())
+                # type() guard: a valid-JSON non-dict (null, [], "…")
+                # makes ["tau"] raise TypeError, which must degrade
+                # to (None, None) like every other failure.
+                if type(meta) is dict:
+                    tau = float(meta["tau"])
+            except (ValueError, KeyError, TypeError, OSError):
+                tau = None
+        if tau is None:
+            gate = None
+        _REGISTER_GATE, _REGISTER_GATE_TAU = gate, tau
+        # Flag LAST (sibling-singleton order).
+        _REGISTER_GATE_LOADED = True
+
+    _REGISTER_GATE_ONCE.run(lambda: _REGISTER_GATE_LOADED, _build)
     return _REGISTER_GATE, _REGISTER_GATE_TAU
 
 
 def load_severity_de() -> "SeverityOrdinalHead | None":
     """Bilingual de+en ordinal head (de-mixed promotion), or None."""
     global _SEVERITY_DE, _SEVERITY_DE_LOADED
-    if not _SEVERITY_DE_LOADED:
-        with _SEVERITY_DE_LOCK:
-            if not _SEVERITY_DE_LOADED:
-                _SEVERITY_DE = _build_severity_ordinal(
-                    SEVERITY_DE_MODEL, None, SEVERITY_ORDINAL_MAX_LEN)
-                _SEVERITY_DE_LOADED = True
+
+    def _build():
+        global _SEVERITY_DE, _SEVERITY_DE_LOADED
+        _SEVERITY_DE = _build_severity_ordinal(
+            SEVERITY_DE_MODEL, None, SEVERITY_ORDINAL_MAX_LEN)
+        # Flag LAST (sibling-singleton order).
+        _SEVERITY_DE_LOADED = True
+
+    _SEVERITY_DE_ONCE.run(lambda: _SEVERITY_DE_LOADED, _build)
     return _SEVERITY_DE
 
 
@@ -2682,29 +2756,32 @@ def load_lang_gate() -> tuple["object | None", float | None]:
     Never raises; callers degrade to the shipped routing.
     """
     global _LANG_GATE, _LANG_GATE_TAU, _LANG_GATE_LOADED
-    if not _LANG_GATE_LOADED:
-        with _LANG_GATE_LOCK:
-            if not _LANG_GATE_LOADED:
-                from .extract_learned import _load_skops_verified
 
-                gate = _load_skops_verified(LANG_GATE_MODEL, "lang gate")
-                tau: float | None = None
-                if gate is not None and LANG_GATE_META.is_file() \
-                        and _meta_verified(LANG_GATE_META):
-                    try:
-                        meta = json.loads(LANG_GATE_META.read_text())
-                        # type() + isinstance guard: a non-numeric tau would
-                        # otherwise make lang_is_de raise OUTSIDE its try and
-                        # turn every canonical triage call into an ask.
-                        if type(meta) is dict and isinstance(
-                                meta.get("tau"), (int, float)):
-                            tau = float(meta["tau"])
-                    except Exception:
-                        tau = None
-                if gate is not None and tau is None:
-                    gate = None
-                _LANG_GATE, _LANG_GATE_TAU = gate, tau
-                _LANG_GATE_LOADED = True
+    def _build():
+        global _LANG_GATE, _LANG_GATE_TAU, _LANG_GATE_LOADED
+        from .extract_learned import _load_skops_verified
+
+        gate = _load_skops_verified(LANG_GATE_MODEL, "lang gate")
+        tau: float | None = None
+        if gate is not None and LANG_GATE_META.is_file() \
+                and _meta_verified(LANG_GATE_META):
+            try:
+                meta = json.loads(LANG_GATE_META.read_text())
+                # type() + isinstance guard: a non-numeric tau would
+                # otherwise make lang_is_de raise OUTSIDE its try and
+                # turn every canonical triage call into an ask.
+                if type(meta) is dict and isinstance(
+                        meta.get("tau"), (int, float)):
+                    tau = float(meta["tau"])
+            except Exception:
+                tau = None
+        if gate is not None and tau is None:
+            gate = None
+        _LANG_GATE, _LANG_GATE_TAU = gate, tau
+        # Flag LAST (sibling-singleton order).
+        _LANG_GATE_LOADED = True
+
+    _LANG_GATE_ONCE.run(lambda: _LANG_GATE_LOADED, _build)
     return _LANG_GATE, _LANG_GATE_TAU
 
 
@@ -2728,10 +2805,14 @@ def load_severity_specialist() -> "SeverityOrdinalHead | None":
     never the default path for the canonical scale.
     """
     global _SEVERITY_SPECIALIST, _SEVERITY_SPECIALIST_LOADED
-    if not _SEVERITY_SPECIALIST_LOADED:
-        with _SEVERITY_SPECIALIST_LOCK:
-            if not _SEVERITY_SPECIALIST_LOADED:
-                _SEVERITY_SPECIALIST = _build_severity_ordinal(
-                    SEVERITY_SPECIALIST_MODEL, None, SEVERITY_ORDINAL_MAX_LEN)
-                _SEVERITY_SPECIALIST_LOADED = True
+
+    def _build():
+        global _SEVERITY_SPECIALIST, _SEVERITY_SPECIALIST_LOADED
+        _SEVERITY_SPECIALIST = _build_severity_ordinal(
+            SEVERITY_SPECIALIST_MODEL, None, SEVERITY_ORDINAL_MAX_LEN)
+        # Flag LAST (sibling-singleton order).
+        _SEVERITY_SPECIALIST_LOADED = True
+
+    _SEVERITY_SPECIALIST_ONCE.run(
+        lambda: _SEVERITY_SPECIALIST_LOADED, _build)
     return _SEVERITY_SPECIALIST

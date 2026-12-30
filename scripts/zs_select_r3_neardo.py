@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Authored near-domain oos nuclei for zero-shot-select r3
-(zero-shot-select-r3, Source R).
+(docs/specs/zero-shot-select-r3/spec.md, Source R).
 
 THE AUTHORING GUIDELINE (committed here BEFORE the build; the blind
 adjudication-B pass checks a sample against it):

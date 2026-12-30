@@ -7,7 +7,7 @@ graph input contract) SKIP LOUDLY when no candidate is staged in
 .scratch/unified-span/ — a bar must not silently vanish (the spike is
 dev-only and never promotes; models/ is never touched).
 
-Registered arm: unified-span-extractor
+Registered arm: docs/specs/unified-span-extractor/spec.md.
 """
 
 from __future__ import annotations
@@ -233,7 +233,7 @@ def test_verdict_json_names_bytes_and_bars():
 
 
 # --- HYBRID DECODE INCREMENT (2026-10-10, decode-E) --------------------------
-# Registered in unified-span-extractor BEFORE any decode-E
+# Registered in docs/specs/unified-span-extractor/spec.md BEFORE any decode-E
 # measurement: word-overlap attribution (never strict containment) + glue-only
 # end-boundary snapping (extend floor 0.15, shipped span_fill parity;
 # whitespace is a hard snapping limit BOTH ways). decode-D must stay
@@ -274,7 +274,7 @@ def test_decode_e_recovers_glue_truncated_value_decode_d_unchanged():
 
 
 def test_decode_e_overlap_attribution_repairs_midword_end():
-    req = "rotate the api key for alerts@svc.mivia.example.com in staging"
+    req = "rotate the api key for alerts@svc.mivia.ai in staging"
     offs = [(0, 6), (7, 10), (11, 14), (15, 18), (19, 22), (23, 29),
             (29, 30), (30, 32), (32, 33), (33, 34), (34, 35), (35, 39),
             (39, 40), (40, 42), (43, 45), (46, 53)]
@@ -293,7 +293,7 @@ def test_decode_e_overlap_attribution_repairs_midword_end():
                             [[0]], logits, 0.3, "E")
     # 'm' attributes to the whole word 'mivia' by overlap, then the glue snap
     # crosses '.' while the run's end evidence holds: the full email.
-    assert filled_e == {"account": "alerts@svc.mivia.example.com"}
+    assert filled_e == {"account": "alerts@svc.mivia.ai"}
 
 
 def test_decode_e_whitespace_is_hard_limit_for_snapping():

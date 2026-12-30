@@ -323,7 +323,7 @@ def training_mix(
     if include_gh:
         X_g, y_g = _load_gh(root)
         X, y = X + X_g, y + y_g
-    # Phase 2 (ood-routing-band; owner product decision
+    # Phase 2 (docs/specs/ood-routing-band; owner product decision
     # 2026-10-10: the class is plain ``text`` — no rejection wording):
     # the auxiliary non-workflow training rows (label: text), gated
     # so every existing consumer (skops fallback training, gates, fixtures)

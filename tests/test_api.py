@@ -1,6 +1,6 @@
 """serving-api spec: the deployable REST quartet + MCP surface.
 
-Bars are pre-registered in serving-api: a fixed corpus
+Bars are pre-registered in docs/specs/serving-api/spec.md: a fixed corpus
 through every endpoint (2xx + required keys, zero 500s), the bearer gate on
 /v1/* and /mcp with /health always open, a live MCP client session, and the
 < 2 GB RSS sandbox law. The stdlib serve.py/mcp.py surfaces are untouched —
@@ -59,12 +59,10 @@ def _free_port() -> int:
 class _Server:
     """One uvicorn process in a thread, shared by the whole module."""
 
-    def __init__(self, token: str | None):
-        from mivia_small_json import pipeline
-
+    def __init__(self, token: str | None, router):
         self.port = _free_port()
         self.app = create_app(token=token or "",
-                              router=pipeline.load_active_router())
+                              router=router)
         import uvicorn
 
         self.server = uvicorn.Server(uvicorn.Config(
@@ -102,15 +100,26 @@ class _Server:
 
 
 @pytest.fixture(scope="module")
-def open_server():
-    srv = _Server(token=None)
+def open_server(shipped_router):
+    # The schema boot load_active_router performed at module setup, kept
+    # so the served app sees the same shipped world as before; the
+    # session-scoped router keeps ONE live encoder session for the whole
+    # run (audit B1) instead of one per server fixture — the 2 GB RSS
+    # law below is measured on this process.
+    from mivia_small_json import bootstrap
+
+    bootstrap.register_all_schemas()
+    srv = _Server(token=None, router=shipped_router)
     yield srv
     srv.server.should_exit = True
 
 
 @pytest.fixture(scope="module")
-def authed_server():
-    srv = _Server(token="test-token-0123456789")
+def authed_server(shipped_router):
+    from mivia_small_json import bootstrap
+
+    bootstrap.register_all_schemas()
+    srv = _Server(token="test-token-0123456789", router=shipped_router)
     yield srv
     srv.server.should_exit = True
 
@@ -267,7 +276,7 @@ class TestQuartetCorpus:
         assert types == {"review_comment", "log_event"}, types
         assert all(r["meta"]["valid"] for r in body["records"])
 
-    def test_guard_tri_state(self, open_server):
+    def test_guard_tri_state(self, open_server, shipped_router):
         # CALL: full parameters present.
         status, body = open_server.post("/v1/guard", {
             "request": "calculate the sum of 15 and 30", "tools": [SUM_TOOL]})
@@ -318,7 +327,7 @@ class TestQuartetCorpus:
             obj, _ = _pipeline.classify(
                 f"Tools available: {json.dumps([ops_tool])}\n\n"
                 f"User request: restart nginx on staging",
-                _pipeline.load_active_router())
+                shipped_router)
             assert obj.get("type") == "tool_call", (body, obj)
             assert obj.get("name") == body["tool"], (body, obj)
         else:
@@ -763,7 +772,7 @@ def test_stdlib_serving_modules_stay_stdlib_only():
 
 
 class TestSingleForwardPass:
-    def test_route_runs_one_encoder_pass(self, monkeypatch):
+    def test_route_runs_one_encoder_pass(self, monkeypatch, shipped_router):
         """/v1/route must not re-encode the text for the in-domain flag.
 
         The route decision already computes the energy internally; under
@@ -773,11 +782,8 @@ class TestSingleForwardPass:
         from starlette.testclient import TestClient
 
         from mivia_small_json import api
-        from mivia_small_json.encoder import load_encoder
 
-        router = load_encoder()
-        if router is None:
-            pytest.skip("shipped ONNX encoder absent; rules/skops-only checkout")
+        router = shipped_router
 
         calls = []
         real_run = router.sess.run

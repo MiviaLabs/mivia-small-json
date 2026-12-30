@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""zero-shot-select r1 corpus builder (zero-shot-select-r1).
+"""zero-shot-select r1 corpus builder (docs/specs/zero-shot-select-r1/spec.md).
 
 Four sources, one corpus root (data/real/zero-shot-select-r1/):
 
@@ -45,11 +45,12 @@ import json
 import random
 import re
 import sys
-import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+
+from _common import norm_strong as norm  # noqa: E402
 
 from zs_select_r1_domains import (  # noqa: E402
     DOMAINS, FRAMES, RESERVE_DOMAINS, SLOTS, TRAINED_DOMAINS,
@@ -79,14 +80,6 @@ BANDS = {
     "synthetic-labelsets.jsonl": (35_000, 60_000),
     "bfcl-train.jsonl": (6_700, 6_720),
 }
-
-_PUNCT = re.compile(r"[\W_]+", re.UNICODE)
-
-
-def norm(t: str) -> str:
-    """Strong normalization: NFKC + casefold + punctuation-strip + collapse."""
-    t = unicodedata.normalize("NFKC", t).casefold()
-    return " ".join(_PUNCT.split(t)).strip()
 
 
 def sha256_bytes(b: bytes) -> str:

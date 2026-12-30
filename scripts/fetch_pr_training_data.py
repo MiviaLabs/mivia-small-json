@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fetch real closed PRs (title+body) as pull_request router training data.
 
-Arm B (pr-routing-real): the router has never seen a
+Arm B (docs/specs/pr-routing-real/spec.md): the router has never seen a
 real PR row, so the 300 reality-eval PRs route 0% -> pull_request. This
 fetches closed PRs from public repos OTHER than the eval's flask/fastapi
 (cross-repo generalization), writes the raw dump to

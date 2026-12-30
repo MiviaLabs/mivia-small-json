@@ -4,16 +4,14 @@ Each extractor training script holds a system out iff sha256(name) % 4 == 0,
 so adding a new log system never reshuffles the systems already assigned.
 This pins that behavior and the agreement of the helper across the three
 scripts. The scripts are not importable as modules, so each is loaded via
-importlib (as tests/test_backfill.py does).
+``_helpers.load_script``.
 """
 
 import hashlib
-import importlib.util
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+from _helpers import ROOT, load_script
 
 SCRIPTS = [
     "train_level_extractor.py",
@@ -28,16 +26,9 @@ SYSTEMS = [
 ]
 
 
-def _load_script(filename):
-    spec = importlib.util.spec_from_file_location(filename[:-3], ROOT / "scripts" / filename)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 @pytest.fixture(scope="module")
 def splitters():
-    return [(name, _load_script(name).held_out_split) for name in SCRIPTS]
+    return [(name, load_script(name[:-3]).held_out_split) for name in SCRIPTS]
 
 
 def test_split_matches_sha256_mod_four(splitters):

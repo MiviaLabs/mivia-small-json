@@ -2,6 +2,8 @@
 
 import pytest
 
+from _helpers import shipped_encoder
+
 from mivia_small_json import bootstrap, encoder, registry, pipeline
 
 
@@ -37,7 +39,7 @@ def test_shipped_encoder_loads_and_routes_known_text():
 
 
 def test_encoder_probabilities_are_a_distribution():
-    router = encoder.load_encoder()
+    router = shipped_encoder()
     probs = router.predict_proba(["ISS-1 crash on boot priority: high"])
     assert probs.shape[0] == 1 and abs(float(probs[0].sum()) - 1.0) < 1e-5
 
@@ -83,7 +85,7 @@ def test_context_window_is_512_with_head_tail_budgets():
 
 
 def test_head_tail_truncate_keeps_both_ends():
-    router = encoder.load_encoder()
+    router = shipped_encoder()
     assert router is not None
     long_text = " ".join(f"token{i}" for i in range(2000))
     full = router.tok.encode(long_text)
@@ -133,7 +135,7 @@ def test_resolve_pad_id_falls_back_to_unk_then_zero():
 
 
 def test_shipped_router_pads_with_the_vocabs_own_pad_token():
-    router = encoder.load_encoder()
+    router = shipped_encoder()
     assert router is not None
     # The shipped mMiniLM vocab spells it <pad> (id 1); [PAD] misses. The
     # router must resolve the vocab's real pad token, either spelling.
@@ -157,7 +159,7 @@ def test_mm12_candidate_vocab_resolves_to_its_pad_token():
 
 
 def test_encoder_routes_sequences_beyond_512_tokens():
-    router = encoder.load_encoder()
+    router = shipped_encoder()
     assert router is not None
     # A long multi-frame diagnostic (the test exercises MAX_LEN handling
     # and head-tail truncation; the old 120-tool catalogue fixture now
@@ -176,7 +178,7 @@ def test_encoder_routes_sequences_beyond_512_tokens():
 
 
 def test_encoder_handles_a_mixed_length_batch():
-    router = encoder.load_encoder()
+    router = shipped_encoder()
     assert router is not None
     texts = ["short log line",
              " ".join(f"padding-word-{i}" for i in range(1500))]

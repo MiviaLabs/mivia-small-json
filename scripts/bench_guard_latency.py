@@ -42,7 +42,6 @@ Any miss => the prune default stays OFF and the miss is recorded.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import platform
@@ -94,11 +93,8 @@ def _sha256(path: Path) -> str | None:
     p = Path(path)
     if not p.is_file():
         return None
-    h = hashlib.sha256()
-    with p.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    from mivia_small_json.integrity import sha256_file  # audit A13
+    return sha256_file(p)
 
 
 def _rows(path: Path) -> list[dict]:
@@ -497,7 +493,7 @@ def write_report(out_dir: Path, latency: dict | None, bars: dict | None,
                  fingerprint: dict) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y-%m-%d")
-    payload = {"spec": "guard-serve-performance",
+    payload = {"spec": "docs/specs/guard-serve-performance/spec.md",
                "report": "latency + prune-quality record, never a CI gate",
                "fingerprint": fingerprint, "latency": latency, "bars": bars}
     json_path = out_dir / f"guard-serve-performance-{stamp}.json"
@@ -505,7 +501,7 @@ def write_report(out_dir: Path, latency: dict | None, bars: dict | None,
 
     lines = [f"# Guard serve performance — {stamp}",
              "",
-             "Spec: `guard-serve-performance`. A record,",
+             "Spec: `docs/specs/guard-serve-performance/spec.md`. A record,",
              "never a CI gate. One box, one process, public guard path",
              "(`api.do_guard`), fixed seeded catalogues from the committed",
              "BFCL tool pool, shipped bytes sha256-stamped below.",

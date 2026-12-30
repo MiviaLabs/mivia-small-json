@@ -18,10 +18,10 @@ import math
 import numpy as np
 import pytest
 
-from mivia_small_json.encoder import load_encoder
+from _helpers import shipped_encoder
 
 pytestmark = pytest.mark.skipif(
-    load_encoder() is None,
+    shipped_encoder() is None,
     reason="shipped ONNX encoder absent: the batch-invariance property "
            "pins the encoder chain")
 
@@ -80,8 +80,8 @@ PASTE_LINES = [
 ]
 
 
-def test_batched_predict_matches_solo_on_mixed_lengths():
-    router = load_encoder()
+def test_batched_predict_matches_solo_on_mixed_lengths(shipped_router):
+    router = shipped_router
     solo = [router.predict([t])[0] for t in CORPUS]
     batched = router.predict(CORPUS)
     assert solo == batched, [
@@ -89,14 +89,14 @@ def test_batched_predict_matches_solo_on_mixed_lengths():
         in enumerate(zip(CORPUS, solo, batched)) if a != b]
 
 
-def test_paste_lines_batched_match_solo():
-    router = load_encoder()
+def test_paste_lines_batched_match_solo(shipped_router):
+    router = shipped_router
     solo = [router.predict([t])[0] for t in PASTE_LINES]
     assert router.predict(PASTE_LINES) == solo
 
 
-def test_predict_proba_with_energy_rows_unchanged_by_batching():
-    router = load_encoder()
+def test_predict_proba_with_energy_rows_unchanged_by_batching(shipped_router):
+    router = shipped_router
     solo_probs, solo_energy = zip(
         *(router.predict_proba_with_energy([t]) for t in CORPUS))
     probs, energy = router.predict_proba_with_energy(CORPUS)
@@ -110,7 +110,7 @@ def test_predict_proba_with_energy_rows_unchanged_by_batching():
                                rtol=1e-5, atol=1e-6)
 
 
-def test_logits_never_co_batches_or_pads_rows():
+def test_logits_never_co_batches_or_pads_rows(shipped_router):
     """White-box: the invariant behind batch-invariance on this graph.
 
     Per-tensor activation requantization makes any co-batched row with
@@ -118,7 +118,7 @@ def test_logits_never_co_batches_or_pads_rows():
     one row per session.run, no padding: every feed is (1, L) with an
     all-ones mask and L == the row's own tokenized length.
     """
-    router = load_encoder()
+    router = shipped_router
     shapes = []
     orig = router.sess.run
 
@@ -143,8 +143,8 @@ def test_logits_never_co_batches_or_pads_rows():
             f"padded to {width}, own length {own}: {text[:40]!r}")
 
 
-def test_empty_batch_returns_empty():
-    router = load_encoder()
+def test_empty_batch_returns_empty(shipped_router):
+    router = shipped_router
     assert router.predict([]) == []
     probs, energy = router.predict_proba_with_energy([])
     assert probs.shape == (0, len(router.classes))

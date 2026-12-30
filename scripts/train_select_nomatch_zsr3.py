@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """zero-shot-select r3: train the DEDICATED binary no-match head on the
-NEAR-DOMAIN oos supply (zero-shot-select-r3) and export
+NEAR-DOMAIN oos supply (docs/specs/zero-shot-select-r3/spec.md) and export
 it to int8 ONNX.
 
 The r2 root cause (measured): the dedicated head's null signal was
@@ -23,9 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import sys
-import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +33,8 @@ import sys as _sys  # noqa: E402
 if sys_path not in _sys.path:
     _sys.path.insert(0, sys_path)
 _sys.path.insert(0, str(ROOT / "scripts"))
+
+from _common import norm_strong as norm  # noqa: E402
 
 from train_select_rank_zsr3 import (  # noqa: E402
     BASE, EPOCHS, LR, MAX_LEN, SEED, check_stamp,
@@ -49,13 +49,6 @@ REPORT = ROOT / ".scratch/zs-select-r3/train-report-nomatch.md"
 EPOCHS_N, BATCH = EPOCHS, 64
 UNITS_PER_BATCH = 32
 POINT_ROWS_PER_UNIT_BATCH = 6
-
-_PUNCT = re.compile(r"[\W_]+", re.UNICODE)
-
-
-def norm(t: str) -> str:
-    t = unicodedata.normalize("NFKC", t).casefold()
-    return " ".join(_PUNCT.split(t)).strip()
 
 
 def main() -> int:

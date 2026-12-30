@@ -62,7 +62,6 @@ values used only when no manifest exists yet.
 
 from __future__ import annotations
 
-import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -120,7 +119,9 @@ def _read_jsonl(path: Path) -> list[dict]:
 def _sha256_file(path: Path) -> str | None:
     if not path.is_file():
         return None
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    from .integrity import sha256_file
+
+    return "sha256:" + sha256_file(path)
 
 
 def _read_json_or_empty(path: Path) -> dict:
@@ -433,8 +434,9 @@ def _refresh_calibration(root: Path, router, report: dict) -> dict | None:
         artifact = model.artifact_path(root)
         if not artifact.is_file():
             raise ValueError(f"no router artifact at {artifact}")
-        record["router_sha256"] = hashlib.sha256(
-            artifact.read_bytes()).hexdigest()
+        from .integrity import sha256_file
+
+        record["router_sha256"] = sha256_file(artifact)
         record["environment"] = _environment()
     except Exception as exc:  # best effort, same as label_record
         # A cycle must not abort because a measurement could not be taken.

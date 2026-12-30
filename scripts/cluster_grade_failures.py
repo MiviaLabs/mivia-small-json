@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Report the grade artifact's failure clusters on the frozen panel.
 
-Ticket 14 of `result-quality-improvement`. A uniform error
+Ticket 14 of `docs/specs/result-quality-improvement/spec.md`. A uniform error
 rate hides structure: the panel's misses are concentrated in a few
 (gold -> predicted) cells, and those cells are what targeted synthesis should
 be written against.

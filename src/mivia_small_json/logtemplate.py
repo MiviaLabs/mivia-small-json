@@ -23,7 +23,7 @@ numbers can be read beside published Drain / Spell / IPLoM results:
 from __future__ import annotations
 
 import re
-from collections import Counter
+from collections import Counter, OrderedDict
 
 WILDCARD = "<*>"
 # Measured on the 16-system LogHub-2k benchmark (scripts/bench_loghub_templates.py,
@@ -36,6 +36,12 @@ WILDCARD = "<*>"
 DEFAULT_DEPTH = 5
 DEFAULT_SIM_TH = 0.2
 DEFAULT_MAX_CHILDREN = 100
+# Default cap for TemplateCache.learned entries: same house scale as the
+# embed-pruner span cache (4096 entries, ~6 MB comment there). The cap
+# bounds the template -> schema table and its alias bookkeeping; the
+# Drain half (clusters + prefix tree) is parser state and unbounded by
+# design (documented on TemplateCache).
+DEFAULT_TEMPLATE_CACHE_MAX = 4096
 # A cluster with at least this many lines is "established": a later message
 # that disagrees with its template on a constant-like token starts a new
 # cluster instead of contaminating it (see _veto_pair). Small clusters merge
@@ -312,21 +318,38 @@ class TemplateCache:
 
     Both methods never raise: ``match`` degrades to ``("", None)`` and
     ``learn`` drops the entry.
+
+    Memory bound (audit B2, 2026-12-30): ``max_entries`` caps the
+    learned schema table. When a ``learn`` would exceed it, the
+    least-recently-learned entry is evicted together with its cluster's
+    alias rows (``_template_gid`` / ``_gid_templates`` /
+    ``_cluster_schema``), so the whole schema side stays O(cap). A miss
+    after eviction simply re-takes the normal classify path — eviction
+    changes hit rates, never correctness. The ``Drain`` half (clusters
+    + prefix tree) is parser state and unbounded by design: forgetting
+    it would change grouping, so a process-lifetime cache still grows
+    there by one cluster per genuinely new template shape.
     """
 
     def __init__(self, depth: int = DEFAULT_DEPTH,
                  sim_th: float = DEFAULT_SIM_TH,
-                 max_children: int = DEFAULT_MAX_CHILDREN):
+                 max_children: int = DEFAULT_MAX_CHILDREN,
+                 max_entries: int = DEFAULT_TEMPLATE_CACHE_MAX):
+        if (isinstance(max_entries, bool)
+                or not isinstance(max_entries, int) or max_entries < 1):
+            raise ValueError(
+                f"max_entries must be a positive int, got {max_entries!r}")
+        self.max_entries = max_entries
         self._drain = Drain(depth=depth, sim_th=sim_th,
                             max_children=max_children)
-        self._known: dict[str, str] = {}
+        self._known: OrderedDict[str, str] = OrderedDict()
         # Widening aliases: template string -> Drain cluster id, cluster
         # id -> {template strings seen for it}, cluster id -> schema
         # learned for it. Private bookkeeping only: ``_known`` stays the
         # template -> schema table and ``len()`` counts its live entries.
         self._template_gid: dict[str, int] = {}
         self._gid_templates: dict[int, set] = {}
-        self._cluster_schema: dict[int, str] = {}
+        self._cluster_schema: OrderedDict[int, str] = OrderedDict()
 
     def __len__(self) -> int:
         return len(self._known)
@@ -375,6 +398,54 @@ class TemplateCache:
         except Exception:
             return "", None
 
+    def _evict_oldest(self) -> None:
+        """Drop the least-recently-learned entry and its cluster rows.
+
+        One live ``_known`` entry exists per learned cluster (the re-key
+        in ``learn`` folds stale keys into the widened one), so evicting
+        that entry retires the whole cluster: its ``_cluster_schema``
+        row and every alias row go with it, keeping the bookkeeping
+        maps O(max_entries) too. The ``Drain`` half is untouched.
+        """
+        try:
+            old, _ = self._known.popitem(last=False)
+        except KeyError:
+            return
+        gid = self._template_gid.pop(old, None)
+        if gid is None or gid < 0:
+            return
+        # Defensive: keep the cluster row if another live entry still
+        # resolves to it (the re-key invariant says there is none).
+        for live in self._known:
+            if self._template_gid.get(live) == gid:
+                return
+        self._cluster_schema.pop(gid, None)
+        for stale in self._gid_templates.pop(gid, ()):
+            self._template_gid.pop(stale, None)
+
+    def _prune_unlearned_aliases(self) -> None:
+        """Drop alias rows for clusters that were never learned.
+
+        ``_resolve`` records a template -> gid row on every match/probe,
+        including templates the caller never learns; without this those
+        rows would grow past the cap on their own. Rows for learned
+        clusters are never touched (widened variants resolve through
+        them). A pruned cluster still learns fine later — only its
+        pre-learn widening linkage is lost, the documented pressure
+        tradeoff.
+        """
+        for template in list(self._template_gid):
+            if len(self._template_gid) <= self.max_entries:
+                break
+            gid = self._template_gid[template]
+            if gid not in self._cluster_schema:
+                del self._template_gid[template]
+                templates = self._gid_templates.get(gid)
+                if templates is not None:
+                    templates.discard(template)
+                    if not templates:
+                        self._gid_templates.pop(gid, None)
+
     def learn(self, template: str, schema: str) -> None:
         """Record ``template -> schema``. Never raises."""
         try:
@@ -390,6 +461,9 @@ class TemplateCache:
                     for stale in self._gid_templates.get(gid, ()):
                         if stale != template:
                             self._known.pop(stale, None)
+                while len(self._known) > self.max_entries:
+                    self._evict_oldest()
+                self._prune_unlearned_aliases()
         except Exception:
             pass
 

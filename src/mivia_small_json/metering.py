@@ -1,13 +1,18 @@
 # Copyright 2026 MiviaLabs LLC
 # SPDX-License-Identifier: Apache-2.0
 """Per-key metering + quota for the hosted API (spec
-per-key-metering, registered 2026-10-10).
+docs/specs/per-key-metering/spec.md, registered 2026-10-10).
 
 The monetization plane the pricing doc calls "the launch TODO": free tier
 1,000 calls/month per key, paid keys skip the free cap (the prepaid-balance
 decrement itself is billing-plane, out of scope). Stdlib only — ``sqlite3``,
 ``hashlib``, ``hmac``, ``secrets``, ``threading``, ``json``, ``datetime`` —
-the serving image gains no dependency.
+the serving image gains no dependency. The one deliberate exception (audit
+B5): the MIDDLEWARE offloads its lock-held sqlite transactions with
+``starlette.concurrency.run_in_threadpool`` (a lazy import — the store and
+every non-serving importer of this module never touch starlette; the
+middleware exists only inside api.create_app, where starlette is already
+a dependency).
 
 THE RETENTION CONTRACT (spec section 6; enforced by tests/test_metering.py
 M1, which dumps the whole store file bytes): the store holds ONLY aggregate
@@ -320,10 +325,19 @@ class MeteringMiddleware:
         return False, False
 
     async def _metered_call(self, scope, receive, send, ident) -> None:
+        # The sqlite commits (admit/move_to_error) and the reset-date string
+        # run OFF the event loop (audit B5): the store is RLock-serialized,
+        # so the exact-cap semantics are unchanged — only the thread the
+        # lock-held transaction waits on moves. starlette is already a
+        # serving dependency (this middleware exists only inside
+        # api.create_app); the STORE itself stays stdlib-only.
+        from starlette.concurrency import run_in_threadpool
+
         kh = ident["key_hash"]
         paid = ident.get("quota_override") is not None
         month = self.store.month()
-        admitted, ok_after = self.store.admit(kh, month, self.limit, paid)
+        admitted, ok_after = await run_in_threadpool(
+            self.store.admit, kh, month, self.limit, paid)
         if not admitted:
             now = self.store.clock()
             await _quota_exceeded(send, limit=self.limit,
@@ -343,7 +357,8 @@ class MeteringMiddleware:
                 headers = list(message.get("headers") or [])
                 headers.append((b"x-mivia-count", str(count).encode()))
                 headers.append((b"x-mivia-reset",
-                                self.store.reset().encode()))
+                                (await run_in_threadpool(
+                                    self.store.reset)).encode()))
                 if not paid:
                     headers.append((b"x-mivia-limit",
                                     str(self.limit).encode()))
@@ -353,10 +368,11 @@ class MeteringMiddleware:
         try:
             await self.app(scope, receive, send_wrap)
         except Exception:
-            self.store.move_to_error(kh, month)  # never a billed ok
+            # never a billed ok
+            await run_in_threadpool(self.store.move_to_error, kh, month)
             raise
         if status_box.get("status", 500) >= 400:
-            self.store.move_to_error(kh, month)
+            await run_in_threadpool(self.store.move_to_error, kh, month)
 
 
 async def _buffer_body(receive):

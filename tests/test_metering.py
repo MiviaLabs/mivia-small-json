@@ -1,4 +1,4 @@
-"""per-key-metering spec: M1-M6 bars (per-key-metering).
+"""per-key-metering spec: M1-M6 bars (docs/specs/per-key-metering/spec.md).
 
 Bars are pre-registered in the spec; this file is written RED-first against
 them. The retention contract is the product law under test: the metering

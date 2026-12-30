@@ -13,27 +13,13 @@ No schema registration anywhere in this module.
 """
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
-
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-BFCL = ROOT / "data" / "incoming" / "external" / "bfcl"
-
-
-def _load_script():
-    spec = importlib.util.spec_from_file_location(
-        "train_fillability_head",
-        ROOT / "scripts" / "train_fillability_head.py",
-    )
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+from _helpers import load_script
 
 
 def test_concreteness_marks_values_not_topics():
-    mod = _load_script()
+    mod = load_script("train_fillability_head")
     assert mod.request_concreteness("set cool mode with a temp of 24 oC") == 1
     assert mod.request_concreteness("plan a bus route from Beijing zone 321") == 1
     # Glued values ("Beijing321") have no word-boundary number under the
@@ -49,7 +35,7 @@ def test_concreteness_marks_values_not_topics():
 
 def test_multitask_loss_reduces_to_shipped_at_zero_weight():
     torch = pytest.importorskip("torch")
-    mod = _load_script()
+    mod = load_script("train_fillability_head")
     import torch.nn.functional as F
 
     match_logits = torch.tensor([[0.2, 0.8], [0.7, 0.3]])
@@ -67,7 +53,7 @@ def test_multitask_loss_reduces_to_shipped_at_zero_weight():
 
 def test_multitask_loss_aux_term_is_bce():
     torch = pytest.importorskip("torch")
-    mod = _load_script()
+    mod = load_script("train_fillability_head")
     import torch.nn.functional as F
 
     match_logits = torch.zeros(2, 2)

@@ -7,11 +7,11 @@ j is right. These tests pin its behavior with hand-computed values; the
 training run only wires the flag.
 """
 
-import importlib.util
 import math
 from pathlib import Path
 
 import pytest
+from _helpers import load_script
 
 # torch is a training-extra dependency, not a runtime pin: a clean clone
 # without `pip install -e ".[training]"` skips this file instead of
@@ -22,11 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _load():
-    spec = importlib.util.spec_from_file_location(
-        "train_tool_match", ROOT / "scripts" / "train_tool_match.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.error_reg_loss
+    return load_script("train_tool_match").error_reg_loss
 
 
 @pytest.fixture(scope="module")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Retire `no_tool_call` from the router: head surgery 11 -> 10 + retrain.
 
-Registered arm: no-tool-call-retirement Starts from
+Registered arm: docs/specs/no-tool-call-retirement/spec.md. Starts from
 the shipped mm12-text-s42 checkpoint (staged full HF save), drops the
 ``no_tool_call`` classifier row (the other 10 rows are COPIED, never
 re-randomized), and retrains on the SAME corpus with the legacy class
@@ -16,7 +16,6 @@ gitignored staging dir with the int8/fp32 agreement gate. GPU only
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sys
 import time
@@ -25,6 +24,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
+
+from mivia_small_json.integrity import sha256_file as sha256_of  # noqa: E402
 
 BASE_CKPT = ROOT / "data/incoming/models/mm12-text-s42/model"
 AUX = ROOT / "data/real/ood-aux/ood-aux-train-v3.jsonl"
@@ -38,10 +39,6 @@ RETIRE = ["agent_step", "commit", "diagnostic", "diff", "issue",
           "log_event", "pull_request", "review_comment", "text",
           "tool_call"]  # 11-class map minus no_tool_call, order preserved
 N_ROWS = 76153  # the shipped mm12-text-s42 training mix (meta)
-
-
-def sha256_of(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
 def relabeled_mix(seed: int) -> tuple[list, list]:
@@ -238,7 +235,7 @@ def main() -> int:
               OUT / f"{stem}-tokenizer.json"):
         (OUT / (p.name + ".sha256")).write_text(sha256_of(p) + "\n")
     meta = {
-        "phase": "no-tool-call retirement (no-tool-call-retirement)",
+        "phase": "no-tool-call retirement (docs/specs/no-tool-call-retirement)",
         "base_checkpoint": str(BASE_CKPT),
         "head_surgery": {"from_classes": sorted(old_classes),
                          "to_classes": RETIRE,

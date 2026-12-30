@@ -1,4 +1,4 @@
-# mivia-small-json serving image: REST quartet + MCP over streamable HTTP.
+# mivia-small-json serving image: the POST /v1 REST routes + usage/admin + MCP over streamable HTTP.
 #
 # Deploys the shipped model over the internet on CPU (< 2 GB RAM). The
 # build context is intentionally narrow: only src/, the model artifacts,

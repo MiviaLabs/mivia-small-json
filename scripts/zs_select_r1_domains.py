@@ -1,7 +1,7 @@
 """zero-shot-select r1 — synthetic label-set meta-training domain data.
 
 Authored by the session LLM against the round's coding guideline
-(zero-shot-select-r1, Source 3). 20 domains: 12 TRAINED
+(docs/specs/zero-shot-select-r1/spec.md, Source 3). 20 domains: 12 TRAINED
 (their label sets enter the corpus) + 8 RESERVE (held out COMPLETELY —
 never trained; they are the unseen-domain zero-shot surface).
 

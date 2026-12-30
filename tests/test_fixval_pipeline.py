@@ -241,6 +241,16 @@ class TestA3GroupingRegexes:
         assert "server started" in grouped[0]
         assert "at 10.0.0.1 connection refused" in grouped[1]
 
+    def test_traceback_context_resets_at_next_record(self):
+        frames = ["    at com.foo.Bar.run(Bar.java:10)"] * 200
+        lines = ["ERROR boot failed", *frames, "", "Exception: bad",
+                 "INFO server started", "Exception: unrelated"]
+        assert pipeline._group_lines(lines) == [
+            "\n".join(["ERROR boot failed", *(f.strip() for f in frames),
+                       "Exception: bad"]),
+            "INFO server started", "Exception: unrelated",
+        ]
+
     def test_real_frames_still_group_after_the_fix(self):
         grouped = pipeline._group_lines([
             "2024-06-01 12:00:00 ERROR boot failed",
@@ -421,6 +431,28 @@ class TestN5AtomicCarveOut:
             return ("diff", "model", 0.9)
 
         monkeypatch.setattr(pipeline, "_route_with_confidence", _route)
+
+    @pytest.mark.parametrize(("marker", "schema", "source"), [
+        pytest.param('  File "worker.py", line 9', "diagnostic", "model", id="traceback"),
+        pytest.param("src/main.c:12:5: error: undeclared", "diagnostic", "model",
+                     id="compiler"),
+        pytest.param('  File "worker.py", line 9\n@@ -12,6 +12,7 @@ def main():\n+import os',
+                     "diff", "structure", id="later-hunk"),
+    ])
+    def test_marked_atomic_dump_skips_line_votes(self, monkeypatch, marker, schema, source):
+        whole = "\n".join([*_BUILD_LOG_LINES, marker])
+        self._patch_routing(monkeypatch, whole, ("diagnostic", "model", 0.97))
+
+        class Router:
+            classes = ("log_event",)
+            _logits = None
+
+            def predict(self, lines):
+                pytest.fail("strong markers already settle the atomic decision")
+
+        [(obj, meta)] = pipeline.classify_dump(whole, Router())
+        assert obj["type"] == schema
+        assert meta["routed_by"] == source
 
     def test_unified_diff_plus_build_logs_stays_atomic(self, monkeypatch):
         """The N5 repro: a unified diff (the @@ hunk is a strong atomic

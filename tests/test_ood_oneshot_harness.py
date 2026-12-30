@@ -3,7 +3,7 @@
 Two audited divergences (2026-10-08 spec axis):
 
 1. The retention bar is re-registered at >= 0.98 (owner decision recorded
-   in ood-routing-band — "Consequence: v9 PASSES all
+   in docs/specs/ood-routing-band/spec.md — "Consequence: v9 PASSES all
    bars"); the harness compared >= 0.99, so the spec's own recorded PASS
    computed FAIL.
 2. `guard_bytes_untouched` was recorded but never gated the verdict: the
@@ -13,16 +13,12 @@ Two audited divergences (2026-10-08 spec axis):
 """
 from __future__ import annotations
 
-import importlib.util
 import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location(
-    "eval_ood_class", ROOT / "scripts" / "eval_ood_class.py")
-MOD = importlib.util.module_from_spec(SPEC)
+from _helpers import load_script
+
+MOD = load_script("eval_ood_class")
 sys.modules.setdefault("eval_ood_class", MOD)
-SPEC.loader.exec_module(MOD)
 
 
 def _result(min_retention, guard=True):

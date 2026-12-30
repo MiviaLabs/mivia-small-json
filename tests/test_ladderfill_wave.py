@@ -1,6 +1,6 @@
 """Deterministic-only family admission (2026-10-10, owner-approved).
 
-string-param-span-fill, section "DETERMINISTIC-ONLY
+docs/specs/string-param-span-fill/spec.md, section "DETERMINISTIC-ONLY
 FAMILY ADMISSION": the string-scalar family is admitted WITHOUT the
 learned artifact; the deterministic key-delimited/alignment ladders fill
 exact-when-they-fire, and emission requires EVERY required slot to get a

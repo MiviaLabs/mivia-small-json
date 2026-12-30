@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """zero-shot-select r2: train the select/rank head candidate on the round's
-mix and export it to int8 ONNX (zero-shot-select-r2).
+mix and export it to int8 ONNX (docs/specs/zero-shot-select-r2/spec.md).
 
 Refuses to start without the arm's fail-closed audit stamp
 (.scratch/audit-mix-stamp.json: arm == zero-shot-select-r2, passed true,

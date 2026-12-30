@@ -1,7 +1,7 @@
 # Copyright 2026 MiviaLabs LLC
 # SPDX-License-Identifier: Apache-2.0
 """Few-shot schema onboarding: a per-schema learned head from ~8-16
-labeled examples (spec ``few-shot-onboarding``).
+labeled examples (spec ``docs/specs/few-shot-onboarding/spec.md``).
 
 A user registers a custom schema WITH text-labeled examples
 (``register_schema(..., examples=[{"_text": ..., **gold}], fewshot=True)``)
@@ -62,7 +62,7 @@ from . import integrity
 
 ARTIFACT_VERSION = 1
 TAG_THRESHOLD = 0.5
-# Frozen in the spec before any measurement (few-shot-onboarding).
+# Frozen in the spec before any measurement (docs/specs/few-shot-onboarding).
 ENUM_CLF = dict(C=10.0, max_iter=2000, solver="lbfgs")
 TAG_CLF = dict(C=2.0, max_iter=1000, random_state=42)
 _MIN_EXAMPLES_PER_FIELD = 2
@@ -101,15 +101,6 @@ def encoder():
         return tool_match.load_embed_pruner()
     except Exception:  # never raise out of onboarding
         return None
-
-
-def _encoder_sha() -> str:
-    try:
-        from . import tool_match
-
-        return integrity.sha256_file(tool_match.EMBED_PRUNER_MODEL)[:16]
-    except Exception:
-        return "unknown"
 
 
 # --- the head ---------------------------------------------------------------
@@ -345,23 +336,22 @@ def _persist(schema: str, head: FewShotHead) -> Path:
 def _load_verified(schema: str):
     """Sha-verified skops load of one head artifact (None when refused)."""
     path, sidecar = _artifact_paths(schema)
-    try:
-        if not path.is_file() or not sidecar.is_file():
-            return None
-        expected, problem = integrity.expected_digest(sidecar)
-        if problem:
-            _warn(f"fewshot sidecar problem for {schema}: {problem}")
-            return None
-        if not integrity.digests_match(integrity.sha256_file(path), expected):
-            _warn(f"fewshot artifact sha256 mismatch for {schema}; refusing")
-            return None
-        import skops.io as sio
 
-        return sio.load(path, trusted=sio.get_untrusted_types(file=path))
-    except Exception as exc:
-        _warn(f"fewshot load failed for {schema} "
-              f"({type(exc).__name__}: {exc})")
-        return None
+    def _warn_verified(kind, *info):
+        if kind in ("missing", "sidecar_missing"):
+            return None  # silent: no persisted head disables restart-resume only
+        if kind == "sidecar_problem":
+            _warn(f"fewshot sidecar problem for {schema}: {info[1]}")
+        elif kind == "mismatch":
+            _warn(f"fewshot artifact sha256 mismatch for {schema}; refusing")
+        elif kind == "load_failed":
+            exc = info[0]
+            _warn(f"fewshot load failed for {schema} "
+                  f"({type(exc).__name__}: {exc})")
+
+    return integrity.load_skops_verified(
+        path, sidecar=sidecar, name=f"fewshot {schema}", warn=_warn_verified
+    )
 
 
 def _head_from_container(schema: str, container: dict) -> FewShotHead:
@@ -438,8 +428,12 @@ def onboard(schema: str, pairs: list[dict] | None = None) -> dict:
             per_field.update({f: {"kind": "list", "trained": False,
                                   "reason": "list fields abstain by contract"}
                               for f in abstained})
+        # Lazy import: fewshot_classifier imports this module (ENUM_CLF,
+        # encoder), so the sha helper is resolved at call time, not load time.
+        from .fewshot_classifier import fewshot_encoder_sha16
+
         meta = {"version": ARTIFACT_VERSION, "schema": schema,
-                "encoder_sha256_16": _encoder_sha(),
+                "encoder_sha256_16": fewshot_encoder_sha16(),
                 "n_examples": len(pairs), "skipped_nonverbatim": skipped,
                 "per_field": per_field}
         head = FewShotHead(schema, spec, meta, enum_heads, taggers)

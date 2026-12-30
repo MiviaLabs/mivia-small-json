@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build the string-param span-fill training corpus (registered arm
-``string-param-span-fill``, string-param-span-fill).
+``string-param-span-fill``, docs/specs/string-param-span-fill/spec.md).
 
 Three sources, each with a DECLARED minimum contribution the builder FAILS
 below (volume-verified; a data gate that only prints is vacuous):
@@ -57,7 +57,6 @@ the house pair-corpus builder uses).
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import sys
@@ -70,6 +69,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))  # noqa: E402
 sys.path.insert(0, str(ROOT / "scripts"))  # noqa: E402
 
+from mivia_small_json.integrity import sha256_file as sha256_of  # noqa: E402
+
 from mivia_small_json import span_fill as sf  # noqa: E402
 from mivia_small_json.tool_match import parse_catalogue_raw  # noqa: E402
 
@@ -80,7 +81,7 @@ HARVEST = ROOT / "data" / "incoming" / "harvested-sessions"
 GH_USER = ROOT / "data" / "incoming" / "gh-user"
 BFCL_EVAL_DIR = ROOT / "data" / "incoming" / "external" / "bfcl"
 
-# --- declared plan (string-param-span-fill) -------------
+# --- declared plan (docs/specs/string-param-span-fill/spec.md) -------------
 # RE-REGISTERED 2026-10-10 (owner-directed curation; the spec carries the
 # same-dated DATA-PLAN RE-REGISTRATION amendment):
 #   - harvest-gold source DROPPED (measured reason: the committed harvest
@@ -160,10 +161,6 @@ def norm(text: str) -> str:
     strip + whitespace collapse."""
     t = unicodedata.normalize("NFKC", text or "").casefold()
     return " ".join(re.compile(r"[\W_]+", re.UNICODE).sub(" ", t).split())
-
-
-def sha256_of(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _jsonl(path: Path) -> list[dict]:
