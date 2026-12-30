@@ -62,10 +62,17 @@ def level_token_features(line: str, tokens: list[tuple[str, int]], i: int) -> li
     t = tok.lower()
     feats = {"tok=" + t, "shape=" + shape(tok), "len=" + str(min(len(t), 8))}
     start, end = tokens[i][1], tokens[i][1] + len(tok)
-    if start > 0:
-        feats.add("before=" + line[start - 1])
-    if end < len(line):
-        feats.add("after=" + line[end])
+    before = line[start - 1] if start > 0 else ""
+    after = line[end] if end < len(line) else ""
+    if before:
+        feats.add("before=" + before)
+    if after:
+        feats.add("after=" + after)
+    if before or after:
+        # Delimiter-pair interaction: a linear head cannot combine the two
+        # sides, but "[notice]" vs "notice:" vs bare "notice" is exactly the
+        # syslog/bracket/colon level-marking distinction.
+        feats.add("wrap=" + before + "|" + after)
     feats.update("c=" + t[j : j + 3] for j in range(max(0, len(t) - 2)))
     feats.update("c4=" + t[j : j + 4] for j in range(max(0, len(t) - 3)))
     if i > 0:
@@ -92,11 +99,34 @@ def comp_token_features(line: str, tokens: list[tuple[str, int]], i: int) -> lis
     tok = tokens[i][0]
     t = tok.lower()
     feats = {"tok=" + t, "shape=" + shape(tok), "len=" + str(min(len(t), 12))}
+    # Dotted-path structure: java-style components (org.apache.hadoop.hdfs)
+    # are single tokens here; the head must see the dots, not just the
+    # lowercased whole, to separate them from plain words.
+    feats.add("dots=" + str(min(t.count("."), 4)))
+    feats.add("parts=" + str(min(len(re.split(r"[.-]", t)), 6)))
+    if "." in t:
+        feats.add("hasdot")
+    # Numeric-leading tokens are timestamps, versions, IPs, PIDs, counts —
+    # never emitting components. The head could not say so: shape= blurs
+    # into length and hasdot FIRES on timestamp fractions
+    # ("55.227226055Z"), promoting them over the true component (golden
+    # row platform-logs#9, 2026-12-30). Explicit flags fix it.
+    if t[:1].isdigit():
+        feats.add("digitstart")
+    if t[:1] == ".":
+        feats.add("dotstart")
+    if t and all(ch.isdigit() for ch in t):
+        feats.add("alldigits")
     start, end = tokens[i][1], tokens[i][1] + len(tok)
-    if start > 0:
-        feats.add("before=" + line[start - 1])
-    if end < len(line):
-        feats.add("after=" + line[end])
+    before = line[start - 1] if start > 0 else ""
+    after = line[end] if end < len(line) else ""
+    if before:
+        feats.add("before=" + before)
+    if after:
+        feats.add("after=" + after)
+    if before or after:
+        # Delimiter-pair interaction (same motivation as the level head).
+        feats.add("wrap=" + before + "|" + after)
     feats.update("c=" + t[j : j + 3] for j in range(max(0, len(t) - 2)))
     if i > 0:
         feats.add("prev=" + tokens[i - 1][0].lower())
@@ -244,13 +274,23 @@ def extract_component(text: str, model=None, threshold: float = 0.20) -> str:
                       "positive/negative pair; skipping")
                 return ""
             proba = model.predict_proba(feats)[:, col]
-            best = max(range(len(tokens)), key=lambda i: proba[i])
-            if proba[best] >= threshold:
-                cand = tokens[best][0]
+            # Walk candidates in score order: a rejected top pick (PID,
+            # timestamp, level word) falls through to the next eligible
+            # token instead of abstaining (golden row platform-logs#10:
+            # the "ERROR" marker outscored the true "main.js").
+            for i in sorted(range(len(tokens)), key=lambda j: -proba[j]):
+                if proba[i] < threshold:
+                    break
+                cand = tokens[i][0]
                 if cand.isdigit():
-                    return ""
+                    continue
                 if re.match(r"^\d{2,4}[-./]\d{2}[-./]\d{2,4}$|^\d{2}:\d{2}:\d{2}", cand):
-                    return ""
+                    continue
+                # A level word is never the emitting component. Scoped to
+                # cased spellings — a lowercase binary plausibly named
+                # "error" stays eligible.
+                if cand != cand.lower() and canon(cand) in LEVELS:
+                    continue
                 return cand
         return ""
     except Exception as exc:

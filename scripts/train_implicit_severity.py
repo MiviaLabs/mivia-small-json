@@ -34,6 +34,17 @@ TOKEN_RE = re.compile(r"[A-Za-z0-9_.-]+")
 # systems. The previous 99.58% headline was the all-data model's score on the
 # systems it trained on (a self-report); the honest probe measures 77.5%.
 # Re-baselined 2026-10-06 to the measured value.
+# 2026-12-30: DEBUG rules added (docstring promised debug/trace/probing ->
+# DEBUG but no rule produced them; DEBUG mass 0 -> 659). class_weight=
+# "balanced" was tried and REVERTED: probe 77.5 -> 73.9 (below this bar)
+# and a runtime-semantics spot check (18 hand-labeled syslog lines,
+# single-rater measurement, never training) scored 8/18 for shipped,
+# rules-only, AND weighted variants alike — the val set is ~78% INFO with
+# 0% non-INFO recall either way, so the probe cannot reward rare-class
+# capacity and the weights only churn. The implicit model remains the
+# weakest extractor; its real increment is an adjudicated syslog eval set
+# (two-rater kappa gate), which needs an independent second rater this
+# session could not provide. No number here is quoted as truth.
 IMPLICIT_HELD_OUT_BAR = 0.75
 
 
@@ -134,6 +145,12 @@ def load_implicit_training_data() -> list[tuple[str, str, str]]:
         (r"(?i)\bfatal(?: error)?\b", "FATAL"),
         (r"(?i)\bkernel panic\b", "FATAL"),
         (r"(?i)\bout of memory: kill\b", "FATAL"),
+        # Debug (the module docstring promises debug/trace/probing ->
+        # DEBUG but no rule produced them: DEBUG had zero training mass)
+        (r"(?i)\bdebug(?:ging)?\b", "DEBUG"),
+        (r"(?i)\btrace(?:back)?(?! \(most recent call last\))\b", "DEBUG"),
+        (r"(?i)\bverbose\b", "DEBUG"),
+        (r"(?i)\bprobing\b", "DEBUG"),
     ]
 
     for sys_name in ("Linux", "OpenSSH", "Mac", "Thunderbird", "HealthApp", "Proxifier"):
